@@ -233,6 +233,7 @@ class InstallCommand({
           from: manifest,
           to: retirement.manifest.withPlugins(
             _pluginVersions(manifest, resolved.assets.plugins, selected),
+            snapshots: _snapshots(manifest, resolved.directories, selected),
           ),
         );
     final anyFailed =
@@ -536,6 +537,31 @@ class InstallCommand({
             plugin.name:
                 ?(written[plugin.name] ??
                 manifest.plugins[harness]?[plugin.name]),
+        },
+    };
+  }
+
+  /// The snapshots to record for each harness of [selected], as
+  /// [_pluginVersions] picks its versions: of the [resolved] copies for the
+  /// plugins this run wrote, and what [manifest] already records for the
+  /// ones it skipped. Every other harness keeps what it had.
+  Map<Harness, Map<String, PluginSnapshot>> _snapshots(
+    InstallManifest manifest,
+    List<PluginDirectory> resolved,
+    Set<Harness> selected,
+  ) {
+    final written = {
+      for (final directory in resolved)
+        directory.plugin.name: PluginSnapshot.of(directory),
+    };
+    return {
+      ...manifest.snapshots,
+      for (final harness in selected)
+        harness: {
+          for (final plugin in vgvPlugins)
+            plugin.name:
+                ?(written[plugin.name] ??
+                manifest.snapshots[harness]?[plugin.name]),
         },
     };
   }

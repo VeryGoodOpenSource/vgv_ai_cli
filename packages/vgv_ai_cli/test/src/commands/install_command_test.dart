@@ -10,6 +10,7 @@ import 'package:vgv_ai_cli/src/commands/commands.dart';
 import 'package:vgv_ai_cli/src/detect/detect.dart';
 import 'package:vgv_ai_cli/src/manifest/manifest.dart';
 import 'package:vgv_ai_cli/src/model/model.dart';
+import 'package:vgv_ai_cli/src/resolve/content_hash.dart';
 import 'package:vgv_ai_cli/src/resolve/resolve.dart';
 import 'package:vgv_ai_cli/src/translate/translate.dart';
 import 'package:vgv_ai_plugins/vgv_ai_plugins.dart';
@@ -360,6 +361,39 @@ void main() {
             skipped.name: '0.0.1',
           },
         });
+      });
+
+      test('keeps the recorded snapshot of a plugin it skips', () async {
+        final skipped = vgvPlugins.last;
+        const old = PluginSnapshot(tag: 'v0.0.1', sha256: 'old');
+        await runInstall(['--only', 'claude']);
+        final store = ManifestStore(home);
+        final recorded = store.load()!;
+        store.save(
+          recorded.withPlugins(
+            recorded.plugins,
+            snapshots: {
+              Harness.claude: {
+                ...?recorded.snapshots[Harness.claude],
+                skipped.name: old,
+              },
+            },
+          ),
+        );
+
+        await runInstall([
+          '--only',
+          'claude',
+          '--plugin',
+          vgvPlugins.first.name,
+        ]);
+
+        final snapshots = store.load()!.snapshots[Harness.claude]!;
+        expect(snapshots[skipped.name], old);
+        expect(
+          snapshots[vgvPlugins.first.name],
+          recorded.snapshots[Harness.claude]![vgvPlugins.first.name],
+        );
       });
 
       group('in a terminal', () {
@@ -1045,6 +1079,31 @@ void main() {
         },
       );
 
+      test('records the tag and content of each plugin it wrote', () async {
+        planOne();
+
+        await runInstall(['--only', 'claude']);
+
+        Directory cloned(PluginRef plugin) => fs.directory(
+          fs.path.joinAll([
+            home.path,
+            '.vgv_ai/plugins',
+            plugin.name,
+            plugin.version,
+            ?plugin.path,
+          ]),
+        );
+        expect(ManifestStore(home).load()!.snapshots, {
+          Harness.claude: {
+            for (final plugin in vgvPlugins)
+              plugin.name: PluginSnapshot(
+                tag: plugin.gitRef,
+                sha256: cloned(plugin).contentHash(),
+              ),
+          },
+        });
+      });
+
       test('records what was written', () async {
         planOne();
 
@@ -1440,6 +1499,40 @@ void main() {
           expect(snapshot(), before);
           verify(() => logger.info('Everything is already up to date.'))
               .called(1);
+        });
+
+        test('records the tag and content hash of the plugin', () async {
+          /// What the project's manifest records for the plugin, per harness.
+          Map<String, dynamic> snapshots() =>
+              (jsonDecode(
+                    project
+                        .childFile('.vgv_ai/manifest.json')
+                        .readAsStringSync(),
+                  ) as Map<String, dynamic>)['snapshots']
+                  as Map<String, dynamic>;
+          String hash(String version) => fs
+              .directory('${home.path}/.vgv_ai/plugins/${ffca.name}/$version')
+              .contentHash();
+
+          await install();
+
+          expect(snapshots(), {
+            for (final harness in ['gemini', 'codex'])
+              harness: {
+                ffca.name: {'tag': 'v1.0.0', 'sha256': hash('1.0.0')},
+              },
+          });
+
+          shipsAgent = false;
+          await install(tag: 'v2.0.0');
+
+          expect(hash('2.0.0'), isNot(hash('1.0.0')));
+          expect(snapshots(), {
+            for (final harness in ['gemini', 'codex'])
+              harness: {
+                ffca.name: {'tag': 'v2.0.0', 'sha256': hash('2.0.0')},
+              },
+          });
         });
 
         test('removes the plugin copy of the previous tag', () async {
