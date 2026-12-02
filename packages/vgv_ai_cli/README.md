@@ -186,6 +186,8 @@ directory, apart from the plugins `install` clones into `~/.vgv_ai/plugins`.
   A rerun that covers every harness and plugin it records also removes what
   it no longer writes, such as the copy of a plugin from its previous tag. A
   file you changed is kept and becomes yours.
+- **Uninstall:** `uninstall --project [dir]` takes back what that manifest
+  records, plugin copies included. See [uninstall](#uninstall).
 - **CI:** outside a terminal it never prompts, installs every pinned plugin,
   and exits 0, warning about what it skipped.
 
@@ -194,9 +196,8 @@ Not installed yet, each tracked as part of
 
 - Hooks and MCP servers
   ([#140](https://github.com/VeryGoodOpenSource/vgv_ai_cli/issues/140)).
-- `doctor --project` and `uninstall --project`
-  ([#138](https://github.com/VeryGoodOpenSource/vgv_ai_cli/issues/138),
-  [#139](https://github.com/VeryGoodOpenSource/vgv_ai_cli/issues/139)).
+- `doctor --project`
+  ([#138](https://github.com/VeryGoodOpenSource/vgv_ai_cli/issues/138)).
 - Failing on anything it can't translate
   ([#141](https://github.com/VeryGoodOpenSource/vgv_ai_cli/issues/141)).
 - A content hash per plugin in the manifest
@@ -253,6 +254,10 @@ vgv_ai uninstall --no-claude
 
 # Also remove what you changed since install
 vgv_ai uninstall --force
+
+# Remove what install --project wrote to a repository
+vgv_ai uninstall --project
+vgv_ai uninstall --project ../my_app --only codex
 ```
 
 - **Selection:** the harnesses come from the manifest, not from what's
@@ -268,6 +273,12 @@ vgv_ai uninstall --force
   stay.
 - **Manifest:** it keeps whatever is left to remove, and it's deleted once
   nothing is. `--check` changes nothing, not even the manifest.
+- **Projects:** `--project [dir]` works on the repository at `dir`, or the
+  working directory, and its `.vgv_ai/manifest.json` instead of your home.
+  The skills in `.agents/skills` and the plugin files in `.vgv_ai/plugins`
+  go only with the last harness, empty directories go up to the repository
+  root, and `.vgv_ai` goes once it holds nothing. Files the manifest doesn't
+  record, such as the repository's `AGENTS.md`, are never touched.
 
 ### update
 

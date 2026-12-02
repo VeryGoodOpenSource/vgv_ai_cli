@@ -38,6 +38,14 @@ void main() {
       );
     });
 
+    test("cleans up to a harness's config directory", () {
+      expect(scope.cleanupRoot(Harness.codex).path, '/home/dev/.codex');
+    });
+
+    test('cleans up a shared file to the skills root', () {
+      expect(scope.cleanupRoot(null).path, '/home/dev/.agents/skills');
+    });
+
     test('leaves a plugin where it was resolved', () {
       expect(scope.pluginRoot(plugin), isNull);
     });
@@ -78,6 +86,11 @@ void main() {
         scope.reference(r'C:\work\app\.agents\skills\testing'),
         '.agents/skills/testing',
       );
+    });
+
+    test('cleans up to the project', () {
+      expect(scope.cleanupRoot(Harness.codex), dir);
+      expect(scope.cleanupRoot(null), dir);
     });
 
     test('keeps a plugin under .vgv_ai/plugins/<name>@<gitRef>', () {

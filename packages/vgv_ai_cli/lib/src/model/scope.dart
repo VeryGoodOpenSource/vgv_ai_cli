@@ -43,6 +43,10 @@ sealed class const Scope(
   /// be a config file the user shares with VGV, so merged rather than owned.
   int get sharedDepth;
 
+  /// The directory that removing [owner]'s files, or a shared file's for
+  /// null, deletes the folders they leave empty up to, and never past.
+  Directory cleanupRoot(Harness? owner);
+
   /// How a file written in this scope spells [path].
   String reference(String path);
 
@@ -70,6 +74,12 @@ final class const UserScope(
   /// `~/.codex/config.toml`, is shared.
   @override
   int get sharedDepth => 1;
+
+  /// The harness's config directory, or the skills root for a shared file,
+  /// since the rest of the home is the user's.
+  @override
+  Directory cleanupRoot(Harness? owner) =>
+      owner?.configDirectory(root) ?? skillsRoot;
 
   /// [path] as it is: a home install only serves this machine, so an
   /// absolute path is the one that works from any directory.
@@ -102,6 +112,11 @@ final class const ProjectScope(
   /// shared.
   @override
   int get sharedDepth => 2;
+
+  /// The project itself, so a harness's folder, such as `.codex`, and the
+  /// plugin copies under `.vgv_ai/plugins` go once VGV's files are gone.
+  @override
+  Directory cleanupRoot(Harness? owner) => root;
 
   /// [path] relative to the project, with `/` separators, so the files read
   /// the same on every clone and every platform.
