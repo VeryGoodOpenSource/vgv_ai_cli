@@ -485,10 +485,10 @@ packages:
     dependency: transitive
     description:
       name: very_good_analysis
-      sha256: "543a43c219bbef506e74435941845bc57bf1cd7c5bb957b7a87ef45c9738569f"
+      sha256: "352e9305e051c8183b2abed1802a1759c9111d0df39d99de14991af3e89e4f0d"
       url: "https://pub.dev"
     source: hosted
-    version: "11.1.0-rc.1"
+    version: "11.1.0"
   vm_service:
     dependency: transitive
     description:
