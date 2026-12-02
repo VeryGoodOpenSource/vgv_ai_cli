@@ -114,7 +114,10 @@ vgv_ai install --plugin vgv-wingspan
 `install` reads the pinned plugins from the Claude Code plugin cache when it
 holds the pinned version, and otherwise clones them into `~/.vgv_ai/plugins`.
 It records every file and key it writes in `~/.vgv_ai/manifest.json`, which is
-how `doctor` and `uninstall` tell what's yours from what's VGV's.
+how `doctor` and `uninstall` tell what's yours from what's VGV's. Beside them, it
+records the tag of each plugin and a SHA-256 of its files, so a later run can
+tell whether a plugin still holds what it was installed from, even when its tag
+was moved.
 
 - **Your settings:** settings files such as `~/.gemini/settings.json` are
   merged, not replaced. Without `--force`, a value you set is kept, and
@@ -182,7 +185,8 @@ directory, apart from the plugins `install` clones into `~/.vgv_ai/plugins`.
   `AGENTS.md`, which it reads as written.
 - **Trust:** Codex and Pi load a repository's files only once you trust the
   project, and Gemini too when its folder trust is on. `install` reminds you.
-- **Reruns:** `.vgv_ai/manifest.json` records what `install --project` wrote.
+- **Reruns:** `.vgv_ai/manifest.json` records what `install --project` wrote,
+  and the tag and content hash of each plugin it was written from.
   A rerun that covers every harness and plugin it records also removes what
   it no longer writes, such as the copy of a plugin from its previous tag. A
   file you changed is kept and becomes yours.
@@ -199,8 +203,6 @@ Not installed yet, each tracked as part of
   [#139](https://github.com/VeryGoodOpenSource/vgv_ai_cli/issues/139)).
 - Failing on anything it can't translate
   ([#141](https://github.com/VeryGoodOpenSource/vgv_ai_cli/issues/141)).
-- A content hash per plugin in the manifest
-  ([#142](https://github.com/VeryGoodOpenSource/vgv_ai_cli/issues/142)).
 
 ### doctor
 
