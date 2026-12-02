@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'dart:io' show ProcessResult;
 
 import 'package:file/file.dart';
 import 'package:file/memory.dart';
@@ -13,12 +12,13 @@ import 'package:vgv_ai_cli/src/reconcile/reconcile.dart';
 import 'package:vgv_ai_cli/src/resolve/resolve.dart';
 import 'package:vgv_ai_plugins/vgv_ai_plugins.dart';
 
+import '../../helpers/clone_plugins.dart';
 import '../../helpers/failing_auditor.dart';
 import '../../helpers/test_runner.dart';
 
 class const _FakeParser(final PluginAssets assets) implements PluginParser {
   @override
-  PluginAssets parse(Directory root) => assets;
+  PluginAssets parse(Directory root, {String? rootReference}) => assets;
 }
 
 void main() {
@@ -713,15 +713,6 @@ void main() {
           mcpServers: const [],
         );
 
-        Future<ProcessResult> clone(
-          String executable,
-          List<String> arguments, {
-          bool runInShell = false,
-        }) async {
-          fs.directory(arguments.last).createSync(recursive: true);
-          return ProcessResult(0, 0, '', '');
-        }
-
         final exitCode = await runner.run(
           [
             'install',
@@ -731,7 +722,7 @@ void main() {
             logger: logger,
             home: home,
             resolver: PluginResolver(
-              runProcess: clone,
+              runProcess: clonesPlugins(fs),
               parser: _FakeParser(assets),
             ),
             hasTerminal: false,

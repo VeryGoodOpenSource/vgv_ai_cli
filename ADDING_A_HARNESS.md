@@ -87,20 +87,21 @@ The user-facing docs name every harness, and all of them need the new one:
 
 The folder is named `{{#<harness>}}<harness>`, and **every file inside it ends with
 `{{\<harness>}}`** — the open and close of one Mason section, split across the folder name and each
-file name. It is not a single path segment. Pi's whole folder is three entries:
+file name. It is not a single path segment. Pi's whole folder is four entries:
 
 ```text
-bricks/agents/__brick__/{{#pi}}pi
-bricks/agents/__brick__/{{#pi}}pi/AGENTS.md{{\pi}}
-bricks/agents/__brick__/{{#pi}}pi/prompts/{{#commands}}{{{name}}}.md{{\commands}}{{\pi}}
+bricks/user_config/__brick__/{{#pi}}pi
+bricks/user_config/__brick__/{{#pi}}pi/AGENTS.md{{\pi}}
+bricks/user_config/__brick__/{{#pi}}pi/mcp.json{{\pi}}
+bricks/user_config/__brick__/{{#pi}}pi/prompts/{{#commands}}{{{name}}}.md{{\commands}}{{\pi}}
 ```
 
 Nested loops close inside out: the commands loop closes with `{{\commands}}` before the harness
 closes with `{{\pi}}`.
 
 **The tree is the capability matrix.** What the folder holds is what the harness supports. A
-feature the harness lacks has no file, and that absence is the whole opt-out — Pi has `AGENTS.md`
-and `prompts/` and nothing else.
+feature the harness lacks has no file, and that absence is the whole opt-out — Pi has `AGENTS.md`,
+`mcp.json` and `prompts/` and nothing else.
 
 The CLI maps the folder onto the harness's config directory and picks how each file lands from its
 path:
@@ -120,7 +121,7 @@ So a root file is shared with the user and merged; anything deeper VGV owns. See
 | Var | What it is |
 | --- | --- |
 | `<harness>` | Boolean. Renders the whole folder. |
-| `<harness>_settings` | The settings fragment `settings()` returned. Absent when it returns null. |
+| `<harness>_settings` | The settings fragment `settings()` returned. |
 | `<harness>_hooks` | The fragment `hooks()` returned. Absent when there is none, so wrap a hooks file in `{{#<harness>_hooks}}…{{\<harness>_hooks}}` and it is written only when there is something to register. |
 | `agents` | One entry per agent: `name`, `instructions`, and a map per harness. |
 | `commands` | One entry per invocable skill: `name`, `body`, and a map per harness. |
@@ -160,14 +161,12 @@ Three rules:
    name, which is why `agents` and `commands` are left out when empty and the `AGENTS.md` lists
    live inside `index`.
 
-Then add a row to the capability matrix in [`bricks/agents/README.md`](bricks/agents/README.md).
-
-Leave `bricks/agents/CHANGELOG.md` alone. Release automation owns it, the same as every other
-changelog in the repo, so a harness addition never edits one by hand.
+Then add a row to the capability matrix in [`bricks/user_config/README.md`](bricks/user_config/README.md).
 
 ## 3. Declare the brick var
 
-`bricks/agents/brick.yaml`
+`bricks/user_config/brick.yaml` and `bricks/project_config/brick.yaml`, which declare the same
+vars
 
 ```yaml
 antigravity:
@@ -183,7 +182,7 @@ Only the harness booleans are declared. Everything else is passed at render time
 
 ```sh
 # From the repo root
-tool/generate_agents_bundle.sh
+tool/generate_bundles.sh
 ```
 
 The bundle is committed, and CI's `verify-bundle` job fails if it drifts. Needs
@@ -193,21 +192,28 @@ The bundle is committed, and CI's `verify-bundle` job fails if it drifts. Needs
 
 `packages/vgv_ai_cli/lib/src/translate/translators/<harness>_translator.dart`
 
-Subclass [`HarnessTranslator`][harness_translator]. Everything but `harness` has a default, so you
-override only what the harness actually differs on.
+Subclass [`HarnessTranslator`][harness_translator]. Everything but `harness` and `settings` has a
+default, so you override only what the harness actually differs on.
 
 ```dart
 /// {@template pi_translator}
 /// Configures Pi.
 ///
-/// Pi is minimal by design, with no subagents, no MCP and no declarative
-/// hooks. It reads the shared skills and `AGENTS.md` without configuration,
-/// so it gets its instructions and its prompts, which are the skill bodies as
-/// written, and nothing that would imitate the rest.
+/// Pi is minimal by design, with no subagents and no declarative hooks. It
+/// reads the shared skills and `AGENTS.md` without configuration, so it gets
+/// its instructions, its prompts (the skill bodies as written), and the MCP
+/// servers in `~/.pi/agent/mcp.json`, which Pi reads from 0.99.0.
 /// {@endtemplate}
 class const PiTranslator() extends HarnessTranslator {
   @override
   Harness get harness => Harness.pi;
+
+  @override
+  String settings(PluginAssets assets) => jsonEncode({
+    'mcpServers': {
+      for (final server in assets.mcpServers) server.name: server.toJson(),
+    },
+  });
 
   @override
   List<TranslationNote> notes(PluginAssets assets) => [
@@ -215,11 +221,6 @@ class const PiTranslator() extends HarnessTranslator {
       TranslationNote(
         subject: '${assets.agents.length} agent(s)',
         reason: 'Pi has no subagents, so it gets none',
-      ),
-    if (assets.mcpServers.isNotEmpty)
-      TranslationNote(
-        subject: '${assets.mcpServers.length} MCP server(s)',
-        reason: 'Pi has no MCP support, so it gets none',
       ),
   ];
 }
@@ -232,7 +233,7 @@ class const PiTranslator() extends HarnessTranslator {
 | `skillsRoot(home)` | `null` | It needs its own copy of the skills somewhere. |
 | `honorsModelInvocation` | `false` | It keeps a skill that sets `disable-model-invocation` the user's alone. Otherwise each such skill gets a note. |
 | `sharedSkillFiles(assets, root:)` | nothing | It reads the shared skills and keeps a skill's settings in a file of its own beside it, as Codex does with `agents/openai.yaml`. |
-| `settings(assets)` | `null` | It has a settings file. Return finished JSON or TOML. |
+| `settings(assets)` | — | Always. Return finished JSON or TOML. |
 | `agent(agent, instructions:)` | empty | Its agent files need frontmatter or a TOML body. |
 | `command(skill)` | empty | Its command files need frontmatter or a TOML body. |
 | `hooksRoot(home)` | `<config>/hooks` | It reads hook files from somewhere else. |
@@ -446,8 +447,8 @@ These are all driven by `Harness.values` or by the manifest, and need no per-har
 - **The manifest.** `ManifestEntry.owner` is a `Harness?`, written and read back by name.
 - **Reconciliation.** The change mode comes from the file's path in the brick, not from the
   harness.
-- **Changelogs and versions.** Release automation owns every `CHANGELOG.md`, including the
-  `agents` brick's, and every version bump.
+- **Changelogs and versions.** Release automation owns every `CHANGELOG.md` and every version
+  bump.
 
 ## Checklist
 
@@ -456,10 +457,11 @@ README.md                                                 supported agents list
 packages/vgv_ai_cli/README.md                             harness table row, shared-skills line
 packages/vgv_ai_cli/docs/<h>.md                           harness page
 packages/vgv_ai_cli/docs/README.md                        index row
-bricks/agents/brick.yaml                                  boolean var
-bricks/agents/__brick__/{{#<h>}}<h>/…{{\<h>}}             the templates
-bricks/agents/README.md                                   capability matrix row
-packages/vgv_ai_cli/lib/src/templates/agents_bundle.dart  regenerated, not hand-edited
+bricks/user_config/brick.yaml                             boolean var
+bricks/project_config/brick.yaml                          the same boolean var
+bricks/user_config/__brick__/{{#<h>}}<h>/…{{\<h>}}        the templates
+bricks/user_config/README.md                              capability matrix row
+packages/vgv_ai_cli/lib/src/templates/*_bundle.dart       regenerated, not hand-edited
 packages/vgv_ai_cli/lib/src/model/harness.dart            enum value
 …/lib/src/translate/translators/<h>_translator.dart       the translator
 …/lib/src/translate/translators/<h>_compat.dart           only with hooks
@@ -472,7 +474,7 @@ packages/vgv_ai_cli/lib/src/model/harness.dart            enum value
 …/test/src/translate/translator_test.dart                 rendered tree
 ```
 
-Then: `tool/generate_agents_bundle.sh`, the full coverage run,
+Then: `tool/generate_bundles.sh`, the full coverage run,
 `dart run test --run-skipped -t pinned-plugins`, and the green gate against the real harness, with
 its version in the PR.
 
