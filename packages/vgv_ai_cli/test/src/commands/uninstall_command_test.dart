@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io' show ProcessResult;
 
 import 'package:file/file.dart';
 import 'package:file/memory.dart';
@@ -158,9 +159,10 @@ void main() {
       const piFile = '.pi/agent/AGENTS.md';
 
       final sharedStillPresent =
-          'The shared skills VGV AI CLI installed are still in '
-          '/home/dev/.agents/skills. Run ${lightCyan.wrap('vgv_ai uninstall')} '
-          'with no flags to remove them.';
+          'Kept the skills in /home/dev/.agents/skills, since your other '
+          'coding agents still read them. Run '
+          '${lightCyan.wrap('vgv_ai uninstall')} with no harness flags to '
+          'remove them.';
 
       setUp(
         () => install([
@@ -775,6 +777,302 @@ void main() {
             reason: created,
           );
         }
+      });
+    });
+
+    group('--project', () {
+      late Directory project;
+      late ManifestStore projectStore;
+
+      setUp(() {
+        project = fs.directory('/work/app')..createSync(recursive: true);
+        projectStore = ManifestStore(project);
+      });
+
+      Future<int> runInProject(
+        List<String> args, {
+        Directory? workingDirectory,
+      }) => runThroughRunner(
+        UninstallCommand(
+          logger: logger,
+          home: home,
+          workingDirectory: workingDirectory ?? project,
+        ),
+        args,
+      );
+
+      File projectFile(String relativePath) =>
+          fs.file(fs.path.join(project.path, relativePath));
+
+      /// Installs [paths], each owned by its harness, into the project with
+      /// the real reconciler.
+      void installInProject(Map<String, Harness?> paths) => projectStore.save(
+        const Reconciler().apply([
+          for (final MapEntry(key: path, value: harness) in paths.entries)
+            PlannedChange.text(
+              file: projectFile(path),
+              contents: 'vgv',
+              harness: harness,
+            ),
+        ], manifest: projectStore.load()!).manifest,
+      );
+
+      const sharedSkill = '.agents/skills/a/SKILL.md';
+      const pluginFile = '.vgv_ai/plugins/vgv-ffca-plugin@v1/references/x.md';
+      const codexFile = '.codex/agents/a.toml';
+      const geminiFile = '.gemini/commands/a.toml';
+
+      const shared =
+          'skills in /work/app/.agents/skills and the plugin files in '
+          '/work/app/.vgv_ai/plugins';
+
+      group('with a project install', () {
+        setUp(
+          () => installInProject({
+            sharedSkill: null,
+            pluginFile: null,
+            codexFile: Harness.codex,
+            geminiFile: Harness.gemini,
+          }),
+        );
+
+        test('removes everything the project manifest records', () async {
+          final exitCode = await runInProject(['--project']);
+
+          expect(exitCode, ExitCode.success.code);
+          expect(project.listSync(), isEmpty);
+          verify(
+            () => logger.info(
+              'The $shared were installed by VGV AI CLI and are shared by all '
+              'your coding agents, so they are being removed.',
+            ),
+          ).called(1);
+        });
+
+        test('takes the project from the directory given', () async {
+          final exitCode = await runInProject([
+            '--project',
+            'app',
+          ], workingDirectory: fs.directory('/work'));
+
+          expect(exitCode, ExitCode.success.code);
+          expect(project.listSync(), isEmpty);
+        });
+
+        test('leaves the home install alone', () async {
+          install([owned(Harness.codex, codexFile)]);
+          final recorded = store.file.readAsStringSync();
+
+          await runInProject(['--project']);
+
+          expect(homeFile(codexFile).existsSync(), isTrue);
+          expect(store.file.readAsStringSync(), recorded);
+        });
+
+        test('keeps the skills and plugin files for the harnesses left '
+            'behind', () async {
+          final exitCode = await runInProject(['--project', '--only', 'codex']);
+
+          expect(exitCode, ExitCode.success.code);
+          expect(projectFile(codexFile).existsSync(), isFalse);
+          expect(projectFile(geminiFile).existsSync(), isTrue);
+          expect(projectFile(sharedSkill).existsSync(), isTrue);
+          expect(projectFile(pluginFile).existsSync(), isTrue);
+          verify(
+            () => logger.info(
+              'Kept the $shared, since your other coding agents still read '
+              'them. Run '
+              '${lightCyan.wrap("vgv_ai uninstall --project '/work/app'")} '
+              'with no harness flags to remove them.',
+            ),
+          ).called(1);
+        });
+
+        test('--check removes nothing', () async {
+          final recorded = projectStore.file.readAsStringSync();
+
+          final exitCode = await runInProject(['--project', '--check']);
+
+          expect(exitCode, ExitCode.success.code);
+          expect(projectFile(pluginFile).existsSync(), isTrue);
+          expect(projectStore.file.readAsStringSync(), recorded);
+          verify(
+            () => logger.info('Would remove ${projectFile(pluginFile).path}'),
+          ).called(1);
+        });
+      });
+
+      test('quotes the project in the command it suggests', () async {
+        project = fs.directory("/work/it's my app")..createSync();
+        projectStore = ManifestStore(project);
+        installInProject({
+          sharedSkill: null,
+          codexFile: Harness.codex,
+          geminiFile: Harness.gemini,
+        });
+
+        await runInProject(['--project', '--only', 'codex']);
+
+        verify(
+          () => logger.info(
+            any(
+              that: contains(
+                lightCyan.wrap(
+                  r"vgv_ai uninstall --project '/work/it'\''s my app'",
+                ),
+              ),
+            ),
+          ),
+        ).called(1);
+      });
+
+      test('keeps the .vgv_ai directory while it holds something', () async {
+        installInProject({codexFile: Harness.codex});
+        final notes = projectFile('.vgv_ai/notes.md')
+          ..writeAsStringSync('mine');
+
+        await runInProject(['--project']);
+
+        expect(projectStore.file.existsSync(), isFalse);
+        expect(notes.existsSync(), isTrue);
+      });
+
+      test('warns when the .vgv_ai directory cannot be deleted', () async {
+        installInProject({codexFile: Harness.codex});
+        undeletable = projectStore.file.parent.path;
+
+        final exitCode = await runInProject(['--project']);
+
+        expect(exitCode, ExitCode.success.code);
+        verify(
+          () => logger.warn(
+            'Could not delete the empty directories above '
+            '${projectStore.file.path}: Cannot delete',
+          ),
+        ).called(1);
+      });
+
+      test('restores the project after a real install', () async {
+        final ffca = vgvPlugins.firstWhere(
+          (plugin) => plugin.name == 'vgv-ffca-plugin',
+        );
+        Future<ProcessResult> clonePlugin(
+          String executable,
+          List<String> arguments, {
+          bool runInShell = false,
+        }) async {
+          void write(String path, String contents) =>
+              fs.file(fs.path.join(arguments.last, path))
+                ..createSync(recursive: true)
+                ..writeAsStringSync(contents);
+          write('.claude-plugin/plugin.json', '{}');
+          write(
+            'skills/audit/SKILL.md',
+            '---\nname: audit\ndescription: d\n---\n'
+                r'Read ${CLAUDE_PLUGIN_ROOT}/references/x.md'
+                '\n',
+          );
+          write('references/x.md', 'x');
+          return ProcessResult(0, 0, '', '');
+        }
+
+        // Files the team owns, which uninstall must leave as they are.
+        void seedProject(String path, String contents) => projectFile(path)
+          ..createSync(recursive: true)
+          ..writeAsStringSync(contents);
+        seedProject('AGENTS.md', '# Team\n\nOur own notes.\n');
+        seedProject('.agents/skills/ours/SKILL.md', 'our skill');
+        seedProject(
+          '.gemini/settings.json',
+          DocumentFormat.json.encode({
+            'ui': {'theme': 'GitHub'},
+          }),
+        );
+        Map<String, String> projectFiles() => {
+          for (final file
+              in project.listSync(recursive: true).whereType<File>())
+            file.path: file.readAsStringSync(),
+        };
+        final before = projectFiles();
+
+        final installed = await runner.run(
+          ['install', '--project', '--plugin', ffca.name],
+          installCommand: InstallCommand(
+            logger: logger,
+            home: home,
+            resolver: PluginResolver(runProcess: clonePlugin),
+            hasTerminal: false,
+            workingDirectory: project,
+          ),
+        );
+        expect(installed, ExitCode.success.code);
+        expect(
+          projectFile(
+            '.vgv_ai/plugins/${ffca.name}@${ffca.gitRef}/references/x.md',
+          ).existsSync(),
+          isTrue,
+        );
+
+        final exitCode = await runInProject(['--project']);
+
+        expect(exitCode, ExitCode.success.code);
+        expect(projectFiles(), before);
+        expect(
+          fs.directory(fs.path.join(project.path, '.vgv_ai')).existsSync(),
+          isFalse,
+        );
+      });
+
+      group('usage', () {
+        test('names the directory in its invocation', () async {
+          await runInProject(['--project', 'a', 'b']);
+
+          verify(() => logger.info(any(that: contains('[--project [<dir>]]'))))
+              .called(1);
+        });
+
+        test('rejects a directory without --project', () async {
+          final exitCode = await runInProject(['/work/app']);
+
+          expect(exitCode, ExitCode.usage.code);
+          verify(
+            () => logger.err(
+              'Unexpected argument "/work/app". Pass --project to uninstall '
+              'from a directory.',
+            ),
+          ).called(1);
+        });
+
+        test('rejects more than one directory', () async {
+          final exitCode = await runInProject(['--project', 'a', 'b']);
+
+          expect(exitCode, ExitCode.usage.code);
+          verify(() => logger.err('--project takes one directory, not 2.'))
+              .called(1);
+        });
+
+        test('rejects a directory that does not exist', () async {
+          final exitCode = await runInProject(['--project', 'missing']);
+
+          expect(exitCode, ExitCode.usage.code);
+          verify(() => logger.err('/work/app/missing is not a directory.'))
+              .called(1);
+        });
+
+        test('rejects the home directory', () async {
+          install([owned(Harness.codex, codexFile)]);
+
+          final exitCode = await runInProject(['--project', '/home/dev']);
+
+          expect(exitCode, ExitCode.usage.code);
+          expect(homeFile(codexFile).existsSync(), isTrue);
+          verify(
+            () => logger.err(
+              '/home/dev is your home directory. Pass --project a repository '
+              'instead.',
+            ),
+          ).called(1);
+        });
       });
     });
 

@@ -38,6 +38,14 @@ void main() {
       );
     });
 
+    test("cleans up to a harness's config directory", () {
+      expect(scope.cleanupRoot(Harness.codex).path, '/home/dev/.codex');
+    });
+
+    test('cleans up a shared file to the skills root', () {
+      expect(scope.cleanupRoot(null).path, '/home/dev/.agents/skills');
+    });
+
     test('leaves a plugin where it was resolved', () {
       expect(scope.pluginRoot(plugin), isNull);
     });
@@ -80,7 +88,23 @@ void main() {
       );
     });
 
+    test('cleans up to the project', () {
+      expect(scope.cleanupRoot(Harness.codex), dir);
+      expect(scope.cleanupRoot(null), dir);
+    });
+
+    test('keeps the plugins in <dir>/.vgv_ai/plugins', () {
+      expect(scope.pluginsDirectory.path, '/work/app/.vgv_ai/plugins');
+    });
+
     test('keeps a plugin under .vgv_ai/plugins/<name>@<gitRef>', () {
+      expect(scope.pluginRoot(plugin), '.vgv_ai/plugins/vgv-wingspan@v0.0.5');
+    });
+
+    test('spells a plugin root with / separators', () {
+      final windows = MemoryFileSystem.test(style: FileSystemStyle.windows);
+      final scope = ProjectScope(windows.directory(r'C:\work\app'));
+
       expect(scope.pluginRoot(plugin), '.vgv_ai/plugins/vgv-wingspan@v0.0.5');
     });
   });

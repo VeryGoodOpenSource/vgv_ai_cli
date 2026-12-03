@@ -1,8 +1,10 @@
 import 'package:args/command_runner.dart';
 import 'package:file/file.dart';
+import 'package:file/local.dart';
 import 'package:mason_logger/mason_logger.dart';
 import 'package:vgv_ai_cli/src/commands/empty_directories.dart';
 import 'package:vgv_ai_cli/src/commands/harness_selection.dart';
+import 'package:vgv_ai_cli/src/commands/project_selection.dart';
 import 'package:vgv_ai_cli/src/commands/reporting_manifest_store.dart';
 import 'package:vgv_ai_cli/src/commands/user_home.dart';
 import 'package:vgv_ai_cli/src/document/document.dart';
@@ -20,16 +22,24 @@ import 'package:vgv_ai_cli/src/model/model.dart';
 /// * `--only` removes the tooling from just the named harnesses.
 /// * `--no-<harness>` leaves one harness's tooling in place. It cannot be
 ///   combined with `--only`.
+/// * `--project [<dir>]` removes what `install --project` wrote to the project
+///   at `dir`, or the working directory, as its `.vgv_ai/manifest.json`
+///   records, including the plugin files copied under `.vgv_ai/plugins`.
+///   Files the manifest does not record, such as the project's `AGENTS.md`,
+///   are left alone, and a config file VGV merged into keeps everything but
+///   its values.
 ///
-/// The shared skills are removed only when every harness the manifest
-/// records is, since the harnesses that are left still read them.
+/// The shared skills, and in a project the plugin files, are removed only
+/// when every harness the manifest records is, since the harnesses that are
+/// left still read them.
 /// {@endtemplate}
 class UninstallCommand({
   required final Logger _logger,
   final Directory? _home,
   final Map<String, String>? _environment,
   final ManifestAuditor _auditor = const ManifestAuditor(),
-}) extends Command<int> with HarnessSelection {
+  Directory? workingDirectory,
+}) extends Command<int> with HarnessSelection, ProjectSelection {
   /// {@macro uninstall_command}
   this {
     argParser
@@ -47,11 +57,19 @@ class UninstallCommand({
       'Remove the Very Good AI tooling from',
       only: 'just these harnesses.',
     );
+    addProjectOption(
+      'Remove what install wrote to the project at the directory given '
+      'after the options, or the working directory.',
+    );
   }
 
   /// The name the CLI registers `uninstall` under, so other code can name it
   /// without constructing one.
   static const String commandName = 'uninstall';
+
+  /// The directory a relative `--project` directory is resolved against.
+  final Directory _workingDirectory =
+      workingDirectory ?? const LocalFileSystem().currentDirectory;
 
   /// The outcomes where something the user changed was kept.
   static const Set<ReverseOutcome> _kept = {
@@ -87,8 +105,13 @@ class UninstallCommand({
       );
       return ExitCode.config.code;
     }
+    final scope = selectScope(
+      home,
+      workingDirectory: _workingDirectory,
+      action: 'uninstall from',
+    );
 
-    final manifestStore = ManifestStore(home);
+    final manifestStore = ManifestStore(scope.root);
     final store = ReportingManifestStore(
       manifestStore,
       _logger,
@@ -111,28 +134,25 @@ class UninstallCommand({
     final recorded = {for (final entry in manifest.entries) ?entry.owner};
     _reportUnconfigured((only ?? const {}).difference(recorded));
 
-    // The harnesses left behind still read the shared skills, so they go
-    // only with the last of them.
+    // The harnesses left behind still read the shared skills, and in a
+    // project the plugin files, so they go only with the last of them.
     final full = selected.containsAll(recorded);
     final owners = {...recorded.intersection(selected), if (full) null};
-    final hasSharedSkills = manifest.entriesFor(null).isNotEmpty;
-    final skillsRoot = UserScope(home).skillsRoot;
-    if (full && hasSharedSkills) {
-      _reportSharedSkillsRemoved(skillsRoot, dryRun: dryRun);
-    }
+    final hasShared = manifest.entriesFor(null).isNotEmpty;
+    if (full && hasShared) _reportSharedRemoved(scope, dryRun: dryRun);
     final reversal = _auditor.reverse(
       manifest,
-      home.fileSystem,
+      scope.root.fileSystem,
       owners: owners,
       force: force,
       dryRun: dryRun,
     );
     _report(reversal.entries, dryRun: dryRun);
-    if (!dryRun) deleteEmptyDirectories(reversal.entries, home, _logger);
+    if (!dryRun) deleteEmptyDirectories(reversal.entries, scope, _logger);
     if (reversal.entries.isEmpty && only == null) {
       _logger.info('Nothing to remove for the selected harnesses.');
     }
-    if (!full && hasSharedSkills) _reportSharedSkillsKept(skillsRoot);
+    if (!full && hasShared) _reportSharedKept(scope);
     _reportNextStep(reversal.entries, dryRun: dryRun);
 
     final saved = dryRun || store.save(from: manifest, to: reversal.manifest);
@@ -175,26 +195,44 @@ class UninstallCommand({
     }
   }
 
-  /// Says the shared skills in [skillsRoot] are removed, or, for a [dryRun],
-  /// would be, and why.
-  void _reportSharedSkillsRemoved(
-    Directory skillsRoot, {
-    required bool dryRun,
-  }) {
+  /// What every harness in [scope] shares: the skills, and in a project the
+  /// plugin files copied beside them.
+  static String _shared(Scope scope) => switch (scope) {
+    UserScope() => 'skills in ${scope.skillsRoot.path}',
+    ProjectScope(:final pluginsDirectory) =>
+      'skills in ${scope.skillsRoot.path} and the plugin files in '
+          '${pluginsDirectory.path}',
+  };
+
+  /// The command that removes everything VGV installed in [scope].
+  static String _uninstallAll(Scope scope) => switch (scope) {
+    UserScope() => 'vgv_ai uninstall',
+    ProjectScope(:final root) =>
+      'vgv_ai uninstall --${ProjectSelection.projectFlag} '
+          '${_quoted(root.path)}',
+  };
+
+  /// [value] as one single-quoted shell word, so a path with spaces still
+  /// copies as one argument.
+  static String _quoted(String value) => "'${value.replaceAll("'", r"'\''")}'";
+
+  /// Says what every harness in [scope] shares is removed, or, for a
+  /// [dryRun], would be, and why.
+  void _reportSharedRemoved(Scope scope, {required bool dryRun}) {
     _logger.info(
-      'The skills in ${skillsRoot.path} were installed by VGV '
-      'AI CLI and are shared by all your coding agents, so they '
+      'The ${_shared(scope)} were installed by VGV AI CLI and are shared by '
+      'all your coding agents, so they '
       '${dryRun ? 'would be' : 'are being'} removed.',
     );
   }
 
-  /// Says the shared skills in [skillsRoot] were kept, and how to remove
-  /// them.
-  void _reportSharedSkillsKept(Directory skillsRoot) {
+  /// Says what every harness in [scope] shares was kept, and how to remove
+  /// it.
+  void _reportSharedKept(Scope scope) {
     _logger.info(
-      'The shared skills VGV AI CLI installed are still in '
-      '${skillsRoot.path}. Run '
-      "${lightCyan.wrap('vgv_ai uninstall')} with no flags to remove them.",
+      'Kept the ${_shared(scope)}, since your other coding agents still read '
+      'them. Run ${lightCyan.wrap(_uninstallAll(scope))} with no harness '
+      'flags to remove them.',
     );
   }
 
