@@ -882,7 +882,7 @@ void main() {
             () => logger.info(
               'Kept the $shared, since your other coding agents still read '
               'them. Run '
-              '${lightCyan.wrap('vgv_ai uninstall --project /work/app')} '
+              '${lightCyan.wrap("vgv_ai uninstall --project '/work/app'")} '
               'with no harness flags to remove them.',
             ),
           ).called(1);
@@ -900,6 +900,30 @@ void main() {
             () => logger.info('Would remove ${projectFile(pluginFile).path}'),
           ).called(1);
         });
+      });
+
+      test('quotes the project in the command it suggests', () async {
+        project = fs.directory("/work/it's my app")..createSync();
+        projectStore = ManifestStore(project);
+        installInProject({
+          sharedSkill: null,
+          codexFile: Harness.codex,
+          geminiFile: Harness.gemini,
+        });
+
+        await runInProject(['--project', '--only', 'codex']);
+
+        verify(
+          () => logger.info(
+            any(
+              that: contains(
+                lightCyan.wrap(
+                  r"vgv_ai uninstall --project '/work/it'\''s my app'",
+                ),
+              ),
+            ),
+          ),
+        ).called(1);
       });
 
       test('keeps the .vgv_ai directory while it holds something', () async {

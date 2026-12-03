@@ -93,7 +93,18 @@ void main() {
       expect(scope.cleanupRoot(null), dir);
     });
 
+    test('keeps the plugins in <dir>/.vgv_ai/plugins', () {
+      expect(scope.pluginsDirectory.path, '/work/app/.vgv_ai/plugins');
+    });
+
     test('keeps a plugin under .vgv_ai/plugins/<name>@<gitRef>', () {
+      expect(scope.pluginRoot(plugin), '.vgv_ai/plugins/vgv-wingspan@v0.0.5');
+    });
+
+    test('spells a plugin root with / separators', () {
+      final windows = MemoryFileSystem.test(style: FileSystemStyle.windows);
+      final scope = ProjectScope(windows.directory(r'C:\work\app'));
+
       expect(scope.pluginRoot(plugin), '.vgv_ai/plugins/vgv-wingspan@v0.0.5');
     });
   });

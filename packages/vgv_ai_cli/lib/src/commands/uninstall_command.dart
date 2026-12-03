@@ -199,17 +199,22 @@ class UninstallCommand({
   /// plugin files copied beside them.
   static String _shared(Scope scope) => switch (scope) {
     UserScope() => 'skills in ${scope.skillsRoot.path}',
-    ProjectScope(:final root) =>
+    ProjectScope(:final pluginsDirectory) =>
       'skills in ${scope.skillsRoot.path} and the plugin files in '
-          '${root.fileSystem.path.join(root.path, '.vgv_ai', 'plugins')}',
+          '${pluginsDirectory.path}',
   };
 
   /// The command that removes everything VGV installed in [scope].
   static String _uninstallAll(Scope scope) => switch (scope) {
     UserScope() => 'vgv_ai uninstall',
     ProjectScope(:final root) =>
-      'vgv_ai uninstall --${ProjectSelection.projectFlag} ${root.path}',
+      'vgv_ai uninstall --${ProjectSelection.projectFlag} '
+          '${_quoted(root.path)}',
   };
+
+  /// [value] as one single-quoted shell word, so a path with spaces still
+  /// copies as one argument.
+  static String _quoted(String value) => "'${value.replaceAll("'", r"'\''")}'";
 
   /// Says what every harness in [scope] shares is removed, or, for a
   /// [dryRun], would be, and why.

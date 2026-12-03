@@ -127,9 +127,14 @@ final class const ProjectScope(
     ),
   );
 
+  /// `.vgv_ai/plugins`, where the project keeps its copies of the plugins.
+  Directory get pluginsDirectory =>
+      root.childDirectory('.vgv_ai').childDirectory('plugins');
+
   /// `.vgv_ai/plugins/<name>@<gitRef>`, where the project keeps its copy of
   /// [plugin].
   @override
-  String pluginRoot(PluginRef plugin) =>
-      '.vgv_ai/plugins/${plugin.name}@${plugin.gitRef}';
+  String pluginRoot(PluginRef plugin) => reference(
+    pluginsDirectory.childDirectory('${plugin.name}@${plugin.gitRef}').path,
+  );
 }
