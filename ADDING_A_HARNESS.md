@@ -294,6 +294,9 @@ In the preamble, `__ROOT__`, `__AGENT__` and `__COMPAT__` are replaced with quot
 plugin root, the agent the hook is scoped to — or an empty string when hooks of more than one agent
 scope run the script — and the compat script's path.
 
+Before the compat script is sourced, add `$installCommandPreamble`. It tells a hook that
+recommends plugins how to install one, as `recommend-plugins.sh` in Wingspan reads it.
+
 **The compat script** goes in `<harness>_compat.dart` beside the translator. It reads what the
 harness sends on stdin, hands the script the payload Claude Code would have sent, and respells the
 answer the way the harness reads it. [`copilot_compat.dart`][copilot_compat] is the one to copy

@@ -8,6 +8,13 @@ import 'package:vgv_ai_cli/src/translate/copy_source.dart';
 import 'package:vgv_ai_cli/src/translate/model/model.dart';
 import 'package:vgv_ai_plugins/vgv_ai_plugins.dart';
 
+/// Goes in every harness's preamble. It exports, for a hook that
+/// recommends plugins, the command that installs one in
+/// `VGV_AI_INSTALL_COMMAND`, the plugin's name to follow.
+const installCommandPreamble = '''
+export VGV_AI_INSTALL_COMMAND='vgv_ai install --plugin'
+''';
+
 /// {@template hook_scripts}
 /// A harness's copy of each plugin's `hooks` folder under the hooks root
 /// and the plugin's name, with the harness's [preamble] below the shebang
