@@ -9,9 +9,7 @@ const antigravityPreamble =
 # Added by vgv_ai install so this Claude Code hook script runs under
 # Antigravity CLI.
 export CLAUDE_PLUGIN_ROOT=__ROOT__
-VGV_AI_HARNESS=antigravity
-$installedPluginsPreamble
-. __COMPAT__
+$installCommandPreamble. __COMPAT__
 ''';
 
 /// The script [antigravityPreamble] sources, written once under the hooks

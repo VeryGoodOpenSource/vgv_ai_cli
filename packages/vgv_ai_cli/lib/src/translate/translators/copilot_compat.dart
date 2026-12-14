@@ -8,9 +8,7 @@ const copilotPreamble =
     '''
 # Added by vgv_ai install so this Claude Code hook script runs under Copilot.
 export CLAUDE_PLUGIN_ROOT=__ROOT__
-VGV_AI_HARNESS=copilot
-$installedPluginsPreamble
-. __COMPAT__
+$installCommandPreamble. __COMPAT__
 ''';
 
 /// The script [copilotPreamble] sources, written once under the hooks root.

@@ -8,9 +8,7 @@ const codexPreamble =
     '''
 # Added by vgv_ai install so this Claude Code hook script runs under Codex.
 export CLAUDE_PLUGIN_ROOT=__ROOT__
-VGV_AI_HARNESS=codex
-$installedPluginsPreamble
-VGV_AGENT=__AGENT__ . __COMPAT__
+${installCommandPreamble}VGV_AGENT=__AGENT__ . __COMPAT__
 ''';
 
 /// The script [codexPreamble] sources, written once under the hooks root.
