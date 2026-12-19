@@ -88,7 +88,7 @@ class const ManifestAuditor({
       manifest: InstallManifest(kept, {
         for (final MapEntry(:key, :value) in manifest.plugins.entries)
           if (remaining.contains(key)) key: value,
-      }),
+      }, manifest.snapshots),
     );
   }
 

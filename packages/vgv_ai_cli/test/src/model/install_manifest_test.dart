@@ -40,6 +40,8 @@ void main() {
     'path': p.relative(entry.path, from: home),
   };
 
+  const snapshot = PluginSnapshot(tag: 'v0.0.5', sha256: 'cafe');
+
   group(InstallManifest, () {
     test('round trips every kind of entry, and the plugin versions', () {
       final manifest = InstallManifest(
@@ -47,6 +49,9 @@ void main() {
         const {
           Harness.claude: {'vgv-wingspan': '0.0.5'},
           Harness.codex: {'vgv-ai-flutter-plugin': '0.0.6'},
+        },
+        const {
+          Harness.claude: {'vgv-wingspan': snapshot},
         },
       );
 
@@ -85,6 +90,9 @@ void main() {
         Harness.claude: {'vgv-wingspan': '0.0.5'},
         Harness.codex: {'vgv-ai-flutter-plugin': '0.0.6'},
       });
+      expect(decoded.snapshots, {
+        Harness.claude: {'vgv-wingspan': snapshot},
+      });
     });
 
     test('encodes the version, plugins, owners and modes by name', () {
@@ -94,12 +102,20 @@ void main() {
           const {
             Harness.codex: {'vgv-wingspan': '0.0.5'},
           },
+          const {
+            Harness.codex: {'vgv-wingspan': snapshot},
+          },
         ).encode(home: home),
       ) as Map<String, dynamic>;
 
       expect(json['version'], 1);
       expect(json['plugins'], {
         'codex': {'vgv-wingspan': '0.0.5'},
+      });
+      expect(json['snapshots'], {
+        'codex': {
+          'vgv-wingspan': {'tag': 'v0.0.5', 'sha256': 'cafe'},
+        },
       });
       expect(json['entries'], [
         {
@@ -161,6 +177,64 @@ void main() {
           Harness.codex: {'vgv-ai-flutter-plugin': '0.0.5'},
         },
       );
+    });
+
+    test('has no snapshots when they are missing or malformed', () {
+      InstallManifest decode(Object? snapshots) => InstallManifest.decode(
+        jsonEncode({
+          'version': InstallManifest.version,
+          'plugins': {
+            'codex': {
+              'vgv-wingspan': '0.0.5',
+              'vgv-ai-flutter-plugin': '0.0.5',
+            },
+          },
+          'snapshots': snapshots,
+          'entries': <Object>[],
+        }),
+        home: home,
+      )!;
+
+      expect(decode(null).snapshots, isEmpty);
+      expect(decode(['vgv-wingspan']).snapshots, isEmpty);
+      expect(decode({'codex': 'vgv-wingspan'}).snapshots, isEmpty);
+      expect(
+        decode({
+          'nope': {'vgv-wingspan': snapshot.toJson()},
+        }).snapshots,
+        isEmpty,
+      );
+      expect(
+        decode({
+          'codex': {
+            'vgv-wingspan': 'v0.0.5',
+            'vgv-ai-flutter-plugin': snapshot.toJson(),
+          },
+        }).snapshots,
+        {
+          Harness.codex: {'vgv-ai-flutter-plugin': snapshot},
+        },
+      );
+    });
+
+    test('drops the snapshot of a plugin it does not record', () {
+      final manifest = InstallManifest(
+        const [],
+        const {
+          Harness.codex: {'vgv-wingspan': '0.0.5'},
+        },
+        const {
+          Harness.codex: {
+            'vgv-wingspan': snapshot,
+            'vgv-ai-flutter-plugin': snapshot,
+          },
+          Harness.gemini: {'vgv-wingspan': snapshot},
+        },
+      );
+
+      expect(manifest.snapshots, {
+        Harness.codex: {'vgv-wingspan': snapshot},
+      });
     });
 
     test('is null when a newer version wrote it', () {
@@ -270,11 +344,17 @@ void main() {
         const {
           Harness.codex: {'vgv-wingspan': '0.0.5'},
         },
+        const {
+          Harness.codex: {'vgv-wingspan': snapshot},
+        },
       ).record(updated);
 
       expect(manifest.entries, [updated, merged]);
       expect(manifest.plugins, {
         Harness.codex: {'vgv-wingspan': '0.0.5'},
+      });
+      expect(manifest.snapshots, {
+        Harness.codex: {'vgv-wingspan': snapshot},
       });
     });
 
@@ -284,11 +364,17 @@ void main() {
         const {
           Harness.codex: {'vgv-wingspan': '0.0.5'},
         },
+        const {
+          Harness.codex: {'vgv-wingspan': snapshot},
+        },
       ).without([owned.path, sections.path]);
 
       expect(manifest.entries, [merged]);
       expect(manifest.plugins, {
         Harness.codex: {'vgv-wingspan': '0.0.5'},
+      });
+      expect(manifest.snapshots, {
+        Harness.codex: {'vgv-wingspan': snapshot},
       });
     });
 
@@ -307,6 +393,50 @@ void main() {
       expect(manifest.plugins, {
         Harness.codex: {'vgv-wingspan': '0.0.5'},
       });
+    });
+
+    test('replaces the snapshots with the plugin versions', () {
+      const newer = PluginSnapshot(tag: 'v0.0.6', sha256: 'beef');
+      final manifest = InstallManifest(
+        const [owned],
+        const {
+          Harness.codex: {'vgv-wingspan': '0.0.5'},
+        },
+        const {
+          Harness.codex: {'vgv-wingspan': snapshot},
+        },
+      );
+
+      expect(
+        manifest
+            .withPlugins(
+              const {
+                Harness.codex: {'vgv-wingspan': '0.0.6'},
+              },
+              snapshots: const {
+                Harness.codex: {'vgv-wingspan': newer},
+              },
+            )
+            .snapshots,
+        {
+          Harness.codex: {'vgv-wingspan': newer},
+        },
+      );
+      expect(
+        manifest.withPlugins(const {
+          Harness.codex: {'vgv-wingspan': '0.0.5'},
+          Harness.gemini: {'vgv-wingspan': '0.0.5'},
+        }).snapshots,
+        {
+          Harness.codex: {'vgv-wingspan': snapshot},
+        },
+        reason: 'without new snapshots, it keeps the ones it records',
+      );
+      expect(
+        manifest.withPlugins(const {}).snapshots,
+        isEmpty,
+        reason: 'a snapshot leaves with the plugin it describes',
+      );
     });
 
     test('equals a manifest with the same entries, in the same order', () {
@@ -338,6 +468,25 @@ void main() {
             const [owned],
             const {
               Harness.codex: {'vgv-wingspan': '0.0.4'},
+            },
+          ),
+        ),
+      );
+      expect(
+        InstallManifest(
+          const [owned],
+          const {
+            Harness.codex: {'vgv-wingspan': '0.0.5'},
+          },
+        ),
+        isNot(
+          InstallManifest(
+            const [owned],
+            const {
+              Harness.codex: {'vgv-wingspan': '0.0.5'},
+            },
+            const {
+              Harness.codex: {'vgv-wingspan': snapshot},
             },
           ),
         ),

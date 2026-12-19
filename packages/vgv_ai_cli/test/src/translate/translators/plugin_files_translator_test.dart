@@ -34,6 +34,7 @@ void main() {
             PluginDirectory(
               plugin: ffca,
               directory: plugin,
+              sha256: 'abc',
               referencedEntries: entries,
             ),
           ],

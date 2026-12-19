@@ -671,36 +671,57 @@ void main() {
           expect(manifest.file.readAsStringSync(), before);
         });
 
-        test('keeps the plugin versions of a harness it leaves alone', () {
+        test('keeps the plugin versions and snapshots of a harness it leaves '
+            'alone', () {
           const recorded = {
             Harness.codex: {'vgv-wingspan': '0.0.5'},
+          };
+          const snapshots = {
+            Harness.codex: {
+              'vgv-wingspan': PluginSnapshot(tag: 'v0.0.5', sha256: 'cafe'),
+            },
           };
           install([
             owned(seed('.codex/a.md', 'a'), 'a', harness: Harness.codex),
           ]);
 
           final result = auditor.reverse(
-            manifest.load()!.withPlugins(recorded),
+            manifest.load()!.withPlugins(recorded, snapshots: snapshots),
             fs,
             owners: const {Harness.claude},
           );
 
           expect(result.manifest.plugins, recorded);
+          expect(result.manifest.snapshots, snapshots);
         });
 
-        test('forgets the plugin versions of a harness it empties', () {
-          install([owned(file('.codex/a.md'), 'a', harness: Harness.codex)]);
+        test(
+          'forgets the plugin versions and snapshots of a harness it empties',
+          () {
+            install([owned(file('.codex/a.md'), 'a', harness: Harness.codex)]);
 
-          final result = auditor.reverse(
-            manifest.load()!.withPlugins(const {
-              Harness.codex: {'vgv-wingspan': '0.0.5'},
-            }),
-            fs,
-          );
+            final result = auditor.reverse(
+              manifest.load()!.withPlugins(
+                const {
+                  Harness.codex: {'vgv-wingspan': '0.0.5'},
+                },
+                snapshots: const {
+                  Harness.codex: {
+                    'vgv-wingspan': PluginSnapshot(
+                      tag: 'v0.0.5',
+                      sha256: 'cafe',
+                    ),
+                  },
+                },
+              ),
+              fs,
+            );
 
-          expect(result.manifest.entries, isEmpty);
-          expect(result.manifest.plugins, isEmpty);
-        });
+            expect(result.manifest.entries, isEmpty);
+            expect(result.manifest.plugins, isEmpty);
+            expect(result.manifest.snapshots, isEmpty);
+          },
+        );
 
         test('does nothing with an empty manifest', () {
           final result = auditor.reverse(InstallManifest(), fs);
