@@ -1,6 +1,6 @@
 # vgv_ai_plugins
 
-Rules for `vgv_ai_plugins`. The [root AGENTS.md](../../AGENTS.md) holds what applies to the whole repo.
+Rules for `vgv_ai_plugins`. The [root AGENTS.md](../../AGENTS.md) holds what applies to the whole repo. Paths below are relative to this package unless noted.
 
 ## Pinned plugins
 

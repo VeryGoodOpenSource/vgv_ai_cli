@@ -43,7 +43,7 @@ Upgrading `very_good_cli` does not reach the MCP server until the agent session 
 
 ## Common Commands
 
-Run these from the package you change, `packages/vgv_ai_cli` or `packages/vgv_ai_plugins`, unless noted. Each package's `AGENTS.md` lists its own commands.
+Run these from the package you change, `packages/vgv_ai_cli` or `packages/vgv_ai_plugins`, unless noted. A package's `AGENTS.md` lists any commands of its own.
 
 ```bash
 # Install dependencies (from the repo root or the package)
