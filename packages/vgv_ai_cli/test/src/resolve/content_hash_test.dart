@@ -67,6 +67,15 @@ void main() {
       expect(hashes.last, hashes[1]);
     });
 
+    test('changes when a file at the top of the plugin is edited', () {
+      final hashes = [
+        hashAfter(() => write('README.md', 'a')),
+        hashAfter(() => write('README.md', 'b')),
+      ];
+
+      expect(hashes.toSet(), hasLength(hashes.length));
+    });
+
     test('ignores empty directories and the .git directory', () {
       final before = plugin.contentHash();
 
