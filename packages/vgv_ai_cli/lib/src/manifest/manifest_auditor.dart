@@ -86,9 +86,9 @@ class const ManifestAuditor({
     return Reversal(
       entries: reversed,
       manifest: InstallManifest(kept, {
-        for (final MapEntry(:key, :value) in manifest.plugins.entries)
-          if (remaining.contains(key)) key: value,
-      }, manifest.snapshots),
+        for (final plugin in manifest.plugins)
+          if (remaining.contains(plugin.harness)) plugin,
+      }),
     );
   }
 

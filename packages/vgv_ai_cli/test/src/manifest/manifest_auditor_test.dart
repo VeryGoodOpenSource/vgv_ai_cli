@@ -627,8 +627,12 @@ void main() {
           ]);
 
           final result = auditor.reverse(
-            manifest.load()!.withPlugins(const {
-              Harness.opencode: {'vgv-wingspan': '0.0.5'},
+            manifest.load()!.withPlugins({
+              const InstalledPlugin(
+                harness: Harness.opencode,
+                name: 'vgv-wingspan',
+                version: '0.0.5',
+              ),
             }),
             fs,
             paths: {gone.path},
@@ -638,7 +642,7 @@ void main() {
           expect(kept.existsSync(), isTrue);
           expect(gone.existsSync(), isFalse);
           expect(result.manifest.entries.map((e) => e.path), [kept.path]);
-          expect(result.manifest.plugins, contains(Harness.opencode));
+          expect(result.manifest.pluginHarnesses, {Harness.opencode});
         });
 
         test('reverses an entry only when both owner and path match', () {
@@ -671,57 +675,46 @@ void main() {
           expect(manifest.file.readAsStringSync(), before);
         });
 
-        test('keeps the plugin versions and snapshots of a harness it leaves '
-            'alone', () {
-          const recorded = {
-            Harness.codex: {'vgv-wingspan': '0.0.5'},
-          };
-          const snapshots = {
-            Harness.codex: {
-              'vgv-wingspan': PluginSnapshot(tag: 'v0.0.5', sha256: 'cafe'),
-            },
+        test('keeps the plugins of a harness it leaves alone', () {
+          final recorded = {
+            const InstalledPlugin(
+              harness: Harness.codex,
+              name: 'vgv-wingspan',
+              version: '0.0.5',
+              snapshot: PluginSnapshot(tag: 'v0.0.5', sha256: 'cafe'),
+            ),
           };
           install([
             owned(seed('.codex/a.md', 'a'), 'a', harness: Harness.codex),
           ]);
 
           final result = auditor.reverse(
-            manifest.load()!.withPlugins(recorded, snapshots: snapshots),
+            manifest.load()!.withPlugins(recorded),
             fs,
             owners: const {Harness.claude},
           );
 
           expect(result.manifest.plugins, recorded);
-          expect(result.manifest.snapshots, snapshots);
         });
 
-        test(
-          'forgets the plugin versions and snapshots of a harness it empties',
-          () {
-            install([owned(file('.codex/a.md'), 'a', harness: Harness.codex)]);
+        test('forgets the plugins of a harness it empties', () {
+          install([owned(file('.codex/a.md'), 'a', harness: Harness.codex)]);
 
-            final result = auditor.reverse(
-              manifest.load()!.withPlugins(
-                const {
-                  Harness.codex: {'vgv-wingspan': '0.0.5'},
-                },
-                snapshots: const {
-                  Harness.codex: {
-                    'vgv-wingspan': PluginSnapshot(
-                      tag: 'v0.0.5',
-                      sha256: 'cafe',
-                    ),
-                  },
-                },
+          final result = auditor.reverse(
+            manifest.load()!.withPlugins({
+              const InstalledPlugin(
+                harness: Harness.codex,
+                name: 'vgv-wingspan',
+                version: '0.0.5',
+                snapshot: PluginSnapshot(tag: 'v0.0.5', sha256: 'cafe'),
               ),
-              fs,
-            );
+            }),
+            fs,
+          );
 
-            expect(result.manifest.entries, isEmpty);
-            expect(result.manifest.plugins, isEmpty);
-            expect(result.manifest.snapshots, isEmpty);
-          },
-        );
+          expect(result.manifest.entries, isEmpty);
+          expect(result.manifest.plugins, isEmpty);
+        });
 
         test('does nothing with an empty manifest', () {
           final result = auditor.reverse(InstallManifest(), fs);

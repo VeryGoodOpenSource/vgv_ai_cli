@@ -5,6 +5,7 @@ import 'package:equatable/equatable.dart';
 import 'package:path/path.dart' as p;
 import 'package:vgv_ai_cli/src/model/contribution.dart';
 import 'package:vgv_ai_cli/src/model/harness.dart';
+import 'package:vgv_ai_cli/src/model/installed_plugin.dart';
 import 'package:vgv_ai_cli/src/model/planned_change.dart';
 import 'package:vgv_ai_cli/src/model/plugin_snapshot.dart';
 
@@ -187,7 +188,7 @@ final class const MarkdownSections({
 
 /// {@template install_manifest}
 /// Everything VGV wrote under a home directory or project, by file, and the
-/// plugin versions and snapshots each harness was written from.
+/// plugins each harness was written from.
 ///
 /// `install` writes it, and `doctor` and `uninstall` read it, so this is the
 /// one place ownership is defined. It is persisted rather than recomputed
@@ -200,29 +201,8 @@ final class const MarkdownSections({
 /// {@endtemplate}
 class InstallManifest extends Equatable {
   /// {@macro install_manifest}
-  ///
-  /// A snapshot of a plugin [plugins] does not record for its harness is
-  /// dropped, so taking a harness or plugin out of [plugins] takes its
-  /// snapshot with it.
-  new([
-    Iterable<ManifestEntry> entries = const [],
-    this.plugins = const {},
-    Map<Harness, Map<String, PluginSnapshot>> snapshots = const {},
-  ]) : _entries = {for (final entry in entries) entry.path: entry},
-       snapshots = _recorded(snapshots, plugins);
-
-  /// The [snapshots] of the plugins [plugins] records for their harness.
-  static Map<Harness, Map<String, PluginSnapshot>> _recorded(
-    Map<Harness, Map<String, PluginSnapshot>> snapshots,
-    Map<Harness, Map<String, String>> plugins,
-  ) => {
-    for (final MapEntry(key: harness, value: byName) in snapshots.entries)
-      if (plugins[harness] case final versions?)
-        harness: {
-          for (final MapEntry(:key, :value) in byName.entries)
-            if (versions.containsKey(key)) key: value,
-        },
-  };
+  new([Iterable<ManifestEntry> entries = const [], this.plugins = const {}])
+    : _entries = {for (final entry in entries) entry.path: entry};
 
   /// Decodes [source], with its paths resolved against [home], keeping
   /// every entry it understands, or returns null when a newer version of
@@ -246,51 +226,42 @@ class InstallManifest extends Equatable {
         'version': InstallManifest.version,
         'entries': final List<dynamic> list,
       } =>
-        InstallManifest(
-          [
-            for (final item in list)
-              ?ManifestEntry.fromJson(_resolved(item, home: home)),
-          ],
-          _plugins(json['plugins']),
-          _snapshots(json['snapshots']),
-        ),
+        InstallManifest([
+          for (final item in list)
+            ?ManifestEntry.fromJson(_resolved(item, home: home)),
+        ], _plugins(json)),
       {'version': final int other} when other > version => null,
       _ => InstallManifest(),
     };
   }
 
-  /// The versions [json] records per harness, without what this version
-  /// cannot read.
-  static Map<Harness, Map<String, String>> _plugins(Object? json) {
-    if (json is! Map<String, dynamic>) return const {};
+  /// The plugins [json] records under `plugins`, with the snapshot
+  /// `snapshots` records for each, without what this version cannot read.
+  static Set<InstalledPlugin> _plugins(Map<Object?, Object?> json) {
+    final snapshots = _object(json['snapshots']);
     return {
-      for (final MapEntry(:key, :value) in json.entries)
-        if (Harness.values.asNameMap()[key] case final harness?)
-          if (value is Map<String, dynamic>)
-            harness: {
-              for (final MapEntry(:key, :value) in value.entries)
-                if (value is String) key: value,
-            },
+      for (final MapEntry(key: harnessName, value: versions) in _object(
+        json['plugins'],
+      ).entries)
+        if (Harness.values.asNameMap()[harnessName] case final harness?)
+          for (final MapEntry(key: name, value: version) in _object(
+            versions,
+          ).entries)
+            if (version is String)
+              InstalledPlugin(
+                harness: harness,
+                name: name,
+                version: version,
+                snapshot: PluginSnapshot.fromJson(
+                  _object(snapshots[harnessName])[name],
+                ),
+              ),
     };
   }
 
-  /// The snapshots [json] records per harness, without what this version
-  /// cannot read.
-  ///
-  /// A manifest from before snapshots were recorded has none, which leaves
-  /// the copy each plugin was written from unknown.
-  static Map<Harness, Map<String, PluginSnapshot>> _snapshots(Object? json) {
-    if (json is! Map<String, dynamic>) return const {};
-    return {
-      for (final MapEntry(:key, :value) in json.entries)
-        if (Harness.values.asNameMap()[key] case final harness?)
-          if (value is Map<String, dynamic>)
-            harness: {
-              for (final MapEntry(:key, :value) in value.entries)
-                key: ?PluginSnapshot.fromJson(value),
-            },
-    };
-  }
+  /// [json] when it is a JSON object, and an empty one otherwise.
+  static Map<String, Object?> _object(Object? json) =>
+      json is Map<String, Object?> ? json : const {};
 
   /// [item] with its path resolved against [home], or null when the path
   /// is absolute or leads out of [home].
@@ -309,27 +280,25 @@ class InstallManifest extends Equatable {
 
   final Map<String, ManifestEntry> _entries;
 
-  /// Each harness to the plugin versions its files were written from, by
-  /// plugin name.
-  ///
-  /// Per harness rather than per home, since `install --plugin` can leave a
-  /// plugin out of one harness while another is installed from it.
-  final Map<Harness, Map<String, String>> plugins;
-
-  /// Each harness to the snapshots of the plugins its files were written
-  /// from, by plugin name, so a later run can tell whether the plugin it
-  /// resolves holds the same files.
-  ///
-  /// Per harness for the same reason as [plugins], and kept apart from it so
-  /// a version of vgv_ai that predates snapshots still reads [plugins].
-  final Map<Harness, Map<String, PluginSnapshot>> snapshots;
+  /// The plugins each harness's files were written from.
+  final Set<InstalledPlugin> plugins;
 
   /// Every entry, in the order they were recorded.
   Iterable<ManifestEntry> get entries => _entries.values;
 
+  /// The harnesses [plugins] records.
+  Set<Harness> get pluginHarnesses => {
+    for (final plugin in plugins) plugin.harness,
+  };
+
   /// The entries [owner] owns, where null is the shared skills.
   Iterable<ManifestEntry> entriesFor(Harness? owner) {
     return entries.where((entry) => entry.owner == owner);
+  }
+
+  /// The plugins [harness]'s files were written from.
+  Iterable<InstalledPlugin> pluginsFor(Harness harness) {
+    return plugins.where((plugin) => plugin.harness == harness);
   }
 
   /// The entry for [path], or null when VGV has not recorded it.
@@ -343,7 +312,7 @@ class InstallManifest extends Equatable {
 
   /// This manifest with [entry] in place of any entry for its path.
   InstallManifest record(ManifestEntry entry) {
-    return InstallManifest([..._entries.values, entry], plugins, snapshots);
+    return InstallManifest([..._entries.values, entry], plugins);
   }
 
   /// This manifest without the entries for [paths].
@@ -352,33 +321,36 @@ class InstallManifest extends Equatable {
     return InstallManifest(
       entries.where((e) => !dropped.contains(e.path)),
       plugins,
-      snapshots,
     );
   }
 
-  /// This manifest with [plugins] as the versions each harness was written
-  /// from, and [snapshots] as the copies it was written from, or the ones
-  /// this manifest records when there are none.
-  InstallManifest withPlugins(
-    Map<Harness, Map<String, String>> plugins, {
-    Map<Harness, Map<String, PluginSnapshot>>? snapshots,
-  }) {
-    return InstallManifest(entries, plugins, snapshots ?? this.snapshots);
+  /// This manifest with [plugins] as the plugins each harness was written
+  /// from.
+  InstallManifest withPlugins(Set<InstalledPlugin> plugins) {
+    return InstallManifest(entries, plugins);
   }
 
   /// The manifest as the JSON [InstallManifest.decode] reads, with its
   /// paths relative to [home].
+  ///
+  /// Snapshots sit under their own key, apart from `plugins`, so a version
+  /// of vgv_ai that predates them still reads `plugins`.
   String encode({required String home}) {
     final json = {
       'version': version,
       'plugins': {
-        for (final MapEntry(:key, :value) in plugins.entries) key.name: value,
+        for (final harness in pluginHarnesses)
+          harness.name: {
+            for (final plugin in pluginsFor(harness))
+              plugin.name: plugin.version,
+          },
       },
       'snapshots': {
-        for (final MapEntry(key: harness, value: byName) in snapshots.entries)
+        for (final harness in pluginHarnesses)
           harness.name: {
-            for (final MapEntry(:key, :value) in byName.entries)
-              key: value.toJson(),
+            for (final plugin in pluginsFor(harness))
+              if (plugin.snapshot case final snapshot?)
+                plugin.name: snapshot.toJson(),
           },
       },
       'entries': [
@@ -390,7 +362,7 @@ class InstallManifest extends Equatable {
   }
 
   @override
-  List<Object?> get props => [entries.toList(), plugins, snapshots];
+  List<Object?> get props => [entries.toList(), plugins];
 }
 
 /// The SHA-256 of [bytes], as hex.

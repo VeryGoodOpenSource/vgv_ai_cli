@@ -228,7 +228,7 @@ class DoctorCommand({
   /// records none for is every pinned plugin, as `install` writes without
   /// `--plugin`.
   Set<String> _installedFrom(InstallManifest manifest, Harness harness) {
-    final recorded = manifest.plugins[harness]?.keys.toSet() ?? const {};
+    final recorded = _names(manifest.pluginsFor(harness));
     return recorded.isEmpty
         ? {for (final plugin in vgvPlugins) plugin.name}
         : recorded;
@@ -306,7 +306,7 @@ class DoctorCommand({
     required bool isInstalled,
     required HarnessDetection? detection,
   }) {
-    final recorded = manifest.plugins[harness] ?? const <String, String>{};
+    final recorded = manifest.pluginsFor(harness);
     return ReportSection(
       title: harness.displayName,
       installs: {harness},
@@ -324,7 +324,14 @@ class DoctorCommand({
           ),
         if (isInstalled)
           for (final plugin in vgvPlugins)
-            PluginVersion.of(plugin, installed: recorded[plugin.name]).finding,
+            PluginVersion.of(
+              plugin,
+              installed: recorded
+                  .firstWhereOrNull(
+                    (installed) => installed.name == plugin.name,
+                  )
+                  ?.version,
+            ).finding,
         ..._entryFindings(harness, manifest, home, plan),
       ],
     );
@@ -355,8 +362,7 @@ class DoctorCommand({
   Set<String>? _shared(InstallManifest manifest, Set<Harness> readers) {
     final selections = EqualitySet<Set<String>>(_sets)
       ..addAll([
-        for (final harness in readers)
-          _selected(manifest.plugins[harness] ?? const {}),
+        for (final harness in readers) _selected(manifest.pluginsFor(harness)),
       ]);
     return selections.length == 1 ? selections.single : null;
   }
@@ -364,10 +370,17 @@ class DoctorCommand({
   /// The plugin names a fix must name, or none when [recorded] holds every
   /// pinned plugin, which is what `install` without `--plugin` installs
   /// outside a terminal and pre-selects in one.
-  Set<String> _selected(Map<String, String> recorded) =>
-      vgvPlugins.every((plugin) => recorded.containsKey(plugin.name))
-      ? const {}
-      : recorded.keys.toSet();
+  Set<String> _selected(Iterable<InstalledPlugin> recorded) {
+    final names = _names(recorded);
+    return vgvPlugins.every((plugin) => names.contains(plugin.name))
+        ? const {}
+        : names;
+  }
+
+  /// The names of [plugins].
+  static Set<String> _names(Iterable<InstalledPlugin> plugins) => {
+    for (final plugin in plugins) plugin.name,
+  };
 
   /// What is wrong with the entries [owner] has in [manifest], and the
   /// files [plan] would add for it.

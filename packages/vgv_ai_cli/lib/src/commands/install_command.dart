@@ -174,9 +174,7 @@ class InstallCommand({
     final manifest = store.load();
     if (manifest == null) return ExitCode.ioError.code;
 
-    final selected = refresh
-        ? manifest.plugins.keys.toSet()
-        : await _select(scope);
+    final selected = refresh ? manifest.pluginHarnesses : await _select(scope);
     if (selected.isEmpty) {
       _logger.err(refresh ? _nothingToRefresh : _noHarnessSelected);
       return ExitCode.usage.code;
@@ -232,8 +230,11 @@ class InstallCommand({
         store.save(
           from: manifest,
           to: retirement.manifest.withPlugins(
-            _pluginVersions(manifest, resolved.assets.plugins, selected),
-            snapshots: _snapshots(manifest, resolved.directories, selected),
+            _installedPlugins(
+              manifest,
+              selected: selected,
+              written: resolved.directories,
+            ),
           ),
         );
     final anyFailed =
@@ -258,10 +259,10 @@ class InstallCommand({
       manifest.entries.every(
         (entry) => entry.owner == null || selected.contains(entry.owner),
       ) &&
-      manifest.plugins.entries.every(
+      manifest.plugins.every(
         (recorded) =>
-            selected.contains(recorded.key) &&
-            plugins.containsAll(recorded.value.keys),
+            selected.contains(recorded.harness) &&
+            plugins.contains(recorded.name),
       );
 
   /// Takes back what [manifest] records in a project that [planned] no
@@ -354,7 +355,8 @@ class InstallCommand({
     Set<Harness> selected,
   ) {
     final recorded = {
-      for (final harness in selected) ...?manifest.plugins[harness]?.keys,
+      for (final plugin in manifest.plugins)
+        if (selected.contains(plugin.harness)) plugin.name,
     };
     final pinned = {for (final plugin in vgvPlugins) plugin.name};
     final dropped = recorded.difference(pinned);
@@ -493,7 +495,8 @@ class InstallCommand({
     }
 
     final recorded = {
-      for (final harness in selected) ...?manifest.plugins[harness]?.keys,
+      for (final plugin in manifest.plugins)
+        if (selected.contains(plugin.harness)) plugin.name,
     };
     final installed = [
       for (final plugin in vgvPlugins)
@@ -517,52 +520,31 @@ class InstallCommand({
     return picked;
   }
 
-  /// The versions to record for each harness of [selected]: [installed] for
-  /// the plugins this run wrote, and what [manifest] already records for the
-  /// ones it skipped, whose files are still installed. Every other harness
+  /// The plugins to record: every plugin [written] for each harness of
+  /// [selected], and what [manifest] already records for the pinned plugins
+  /// this run skipped, whose files are still installed. Every other harness
   /// keeps what it had.
-  Map<Harness, Map<String, String>> _pluginVersions(
-    InstallManifest manifest,
-    List<PluginRef> installed,
-    Set<Harness> selected,
-  ) {
-    final written = {
-      for (final plugin in installed) plugin.name: plugin.version,
-    };
+  Set<InstalledPlugin> _installedPlugins(
+    InstallManifest manifest, {
+    required Set<Harness> selected,
+    required List<PluginDirectory> written,
+  }) {
+    final pinned = {for (final plugin in vgvPlugins) plugin.name};
+    final rewritten = {for (final directory in written) directory.plugin.name};
     return {
-      ...manifest.plugins,
+      for (final recorded in manifest.plugins)
+        if (!selected.contains(recorded.harness) ||
+            pinned.contains(recorded.name) &&
+                !rewritten.contains(recorded.name))
+          recorded,
       for (final harness in selected)
-        harness: {
-          for (final plugin in vgvPlugins)
-            plugin.name:
-                ?(written[plugin.name] ??
-                manifest.plugins[harness]?[plugin.name]),
-        },
-    };
-  }
-
-  /// The snapshots to record for each harness of [selected], as
-  /// [_pluginVersions] picks its versions: of the [resolved] copies for the
-  /// plugins this run wrote, and what [manifest] already records for the
-  /// ones it skipped. Every other harness keeps what it had.
-  Map<Harness, Map<String, PluginSnapshot>> _snapshots(
-    InstallManifest manifest,
-    List<PluginDirectory> resolved,
-    Set<Harness> selected,
-  ) {
-    final written = {
-      for (final directory in resolved)
-        directory.plugin.name: PluginSnapshot.of(directory),
-    };
-    return {
-      ...manifest.snapshots,
-      for (final harness in selected)
-        harness: {
-          for (final plugin in vgvPlugins)
-            plugin.name:
-                ?(written[plugin.name] ??
-                manifest.snapshots[harness]?[plugin.name]),
-        },
+        for (final directory in written)
+          InstalledPlugin(
+            harness: harness,
+            name: directory.plugin.name,
+            version: directory.plugin.version,
+            snapshot: PluginSnapshot.of(directory),
+          ),
     };
   }
 

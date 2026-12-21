@@ -7,6 +7,7 @@ export 'document_codec.dart';
 export 'drift.dart';
 export 'harness.dart';
 export 'install_manifest.dart';
+export 'installed_plugin.dart';
 export 'planned_change.dart';
 export 'plugin_directory.dart';
 export 'plugin_snapshot.dart';
