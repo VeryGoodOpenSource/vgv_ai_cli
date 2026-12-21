@@ -24,6 +24,7 @@ The repo is a **pub workspace** monorepo: the root `pubspec.yaml` declares `work
 Packages with their own rules have an `AGENTS.md`; read it before changing the package:
 
 - [packages/vgv_ai_cli](packages/vgv_ai_cli/AGENTS.md)
+- [packages/vgv_ai_plugins](packages/vgv_ai_plugins/AGENTS.md)
 
 ## Prerequisites
 
@@ -115,5 +116,5 @@ Most workflows under `.github/workflows/` are path-filtered, and every reusable 
 - PR titles must be [conventional commits](https://www.conventionalcommits.org). The `semantic-pull-request` job in `ci.yaml` checks this on every PR.
 - Markdown is spell-checked with cspell against the VGV dictionaries; add project-specific words to `words` in `.github/cspell.json`. The `spell-check` job in `ci.yaml` includes `**/*.md` and `.*/**/*.md`, excludes `bricks/**/__brick__/**`, and runs with `modified_files_only: false`, so it lints **every** markdown file whenever it runs.
 - `verify-bundle` regenerates `packages/vgv_ai_cli/lib/src/templates` with `tool/generate_bundles.sh` (mason_cli `0.1.3`) and fails if the committed bundle differs. Run the script whenever `bricks/user_config` or `bricks/project_config` changes.
-- The pinned plugins in `vgvPlugins` (`packages/vgv_ai_plugins/lib/src/plugin_ref.dart`) are bumped by `.github/workflows/bot_bump_plugin_pins.yaml`. Every Monday it runs `packages/vgv_ai_plugins/tool/bump_plugin_pins.dart`, which moves each pin to its plugin's latest GitHub release, and opens or updates one PR on `vgvbot/bump_plugin_pins`. The tool rewrites the `version` and `gitRef` lines of each `PluginRef(...)` block in place, so keep that shape when editing the file by hand.
+- The pinned plugins in `vgvPlugins` (`packages/vgv_ai_plugins/lib/src/plugin_ref.dart`) are bumped by `.github/workflows/bot_bump_plugin_pins.yaml`. Every Monday it runs `packages/vgv_ai_plugins/tool/bump_plugin_pins.dart`, which moves each pin to its plugin's latest GitHub release, and opens or updates one PR on `vgvbot/bump_plugin_pins`. Keep the `PluginRef(...)` shape the tool rewrites; see [packages/vgv_ai_plugins/AGENTS.md](packages/vgv_ai_plugins/AGENTS.md).
 - The bot PR is opened with the default `GITHUB_TOKEN`, so CI does not start on it by itself. Push a commit to it, or close and reopen it, before merging. Its `verify-pins` job runs `test/pinned_plugins_test.dart` (tagged `pinned-plugins`, skipped by default), which clones the real pinned plugins and translates them for every harness. Run it locally with `dart run test --run-skipped -t pinned-plugins`.
