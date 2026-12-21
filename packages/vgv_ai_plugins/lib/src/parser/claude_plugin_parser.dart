@@ -10,7 +10,7 @@ import 'package:vgv_ai_plugins/src/parser/plugin_parser.dart';
 ///
 /// The single place that knows what "Claude-specific" means: how
 /// `allowed-tools` is written, and the `${CLAUDE_PLUGIN_ROOT}` placeholder in
-/// hooks and in skill and agent bodies.
+/// hooks, in skill and agent bodies and in local MCP servers.
 /// Each file is validated against its shape in `claude_schemas.dart`, which
 /// admits the real, mutually inconsistent shapes the pinned plugins ship and
 /// throws on anything else, and which supplies a key's default when it is
@@ -44,7 +44,11 @@ class const ClaudePluginParser() implements PluginParser {
     return PluginAssets(
       skills: skills,
       agents: [for (final agent in agents) agent.asset],
-      mcpServers: _readMcpServers(root.childFile('.mcp.json')),
+      mcpServers: _readMcpServers(
+        root.childFile('.mcp.json'),
+        reference: reference,
+        referenced: referenced,
+      ),
       hooks: [
         if (events != null)
           ..._readRegistrations(events, plugin: plugin!, root: root),
@@ -122,8 +126,8 @@ class const ClaudePluginParser() implements PluginParser {
 
   /// Claude's name for the plugin root: rewritten to
   /// [HookCommand.rootPlaceholder] in a hook command, and to the root
-  /// reference in a skill or agent body. A script's own use of the variable
-  /// at run time stays as written.
+  /// reference in a skill or agent body and in a local MCP server. A script's
+  /// own use of the variable at run time stays as written.
   static const _claudePluginRoot = r'${CLAUDE_PLUGIN_ROOT}';
 
   /// [_claudePluginRoot] followed by the top-level entry it names. A `.` or
@@ -142,6 +146,10 @@ class const ClaudePluginParser() implements PluginParser {
   /// root itself, the same root a hook exports through
   /// [HookCommand.rootPlaceholder], or wherever the caller keeps a copy.
   /// Claude Code installs the plugin natively and never reads these bodies.
+  ///
+  /// A local MCP server's `command`, `args` and `env` are resolved the same
+  /// way: a server started from a script the plugin ships, such as
+  /// `bash ${CLAUDE_PLUGIN_ROOT}/mcp/dart.sh`, runs it from [reference] too.
   String _resolveRoot(
     String body, {
     required String reference,
@@ -333,7 +341,11 @@ class const ClaudePluginParser() implements PluginParser {
         ),
   ];
 
-  List<MCPServer> _readMcpServers(File mcpFile) {
+  List<MCPServer> _readMcpServers(
+    File mcpFile, {
+    required String reference,
+    required Set<String> referenced,
+  }) {
     if (!mcpFile.existsSync()) return const [];
 
     final file = McpFileJson.decodeJson(
@@ -342,7 +354,13 @@ class const ClaudePluginParser() implements PluginParser {
     );
     return [
       for (final MapEntry(key: name, value: server) in file.servers.entries)
-        _mcpServer(name, server, path: mcpFile.path),
+        _mcpServer(
+          name,
+          server,
+          path: mcpFile.path,
+          resolve: (value) =>
+              _resolveRoot(value, reference: reference, referenced: referenced),
+        ),
     ];
   }
 
@@ -350,10 +368,15 @@ class const ClaudePluginParser() implements PluginParser {
   /// `command` makes it local. A declaration with neither is not a valid MCP
   /// server ([MCPServer] has no unknown variant), so it throws, naming the
   /// server and the file at [path].
+  ///
+  /// A local server's `command`, `args` and `env` values pass through
+  /// [resolve], which spells the plugin root for every harness. A remote
+  /// server names no plugin file, so it is read as written.
   MCPServer _mcpServer(
     String name,
     McpServerJson server, {
     required String path,
+    required String Function(String value) resolve,
   }) => switch (server) {
     McpServerJson(:final url?) => RemoteMCPServer(
       name: name,
@@ -362,9 +385,12 @@ class const ClaudePluginParser() implements PluginParser {
     ),
     McpServerJson(:final command?) => LocalMCPServer(
       name: name,
-      command: command,
-      args: server.args,
-      env: server.env,
+      command: resolve(command),
+      args: [for (final arg in server.args) resolve(arg)],
+      env: {
+        for (final MapEntry(:key, :value) in server.env.entries)
+          key: resolve(value),
+      },
     ),
     _ => throw PluginParseException(
       path,
