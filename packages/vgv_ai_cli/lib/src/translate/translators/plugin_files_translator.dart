@@ -4,13 +4,13 @@ import 'package:vgv_ai_cli/src/translate/copy_source.dart';
 import 'package:vgv_ai_cli/src/translate/model/model.dart';
 
 /// {@template plugin_files_translator}
-/// Copies the plugin files the skill and agent bodies read in place into a
-/// project, so a clone of the project has them.
+/// Copies the plugin files the skill and agent bodies and the local MCP
+/// servers read in place into a project, so a clone of the project has them.
 ///
-/// Only the top-level entries a body names through `${CLAUDE_PLUGIN_ROOT}`
-/// are copied, under `ProjectScope.pluginRoot`, where the parser spelled
-/// them. The rest of the plugin, such as its evals and repository files,
-/// stays out of the project.
+/// Only the top-level entries a body or a server's `command`, `args` or `env`
+/// names through `${CLAUDE_PLUGIN_ROOT}` are copied, under
+/// `ProjectScope.pluginRoot`, where the parser spelled them. The rest of the
+/// plugin, such as its evals and repository files, stays out of the project.
 ///
 /// Not a `HarnessTranslator`, because the copy belongs to no single harness.
 /// {@endtemplate}

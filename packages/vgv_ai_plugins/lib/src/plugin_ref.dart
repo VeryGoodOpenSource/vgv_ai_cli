@@ -73,8 +73,8 @@ const vgvPlugins = <PluginRef>[
   PluginRef(
     name: 'vgv-ai-flutter-plugin',
     repo: 'VeryGoodOpenSource/vgv-ai-flutter-plugin',
-    version: '0.2.0',
-    gitRef: 'v0.2.0',
+    version: '0.3.0',
+    gitRef: 'v0.3.0',
     path: 'plugin',
   ),
   PluginRef(

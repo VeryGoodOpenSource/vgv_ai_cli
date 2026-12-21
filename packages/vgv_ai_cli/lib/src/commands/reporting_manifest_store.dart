@@ -1,5 +1,6 @@
 import 'package:file/file.dart';
 import 'package:mason_logger/mason_logger.dart';
+import 'package:vgv_ai_cli/src/commands/empty_directories.dart';
 import 'package:vgv_ai_cli/src/document/document.dart';
 import 'package:vgv_ai_cli/src/manifest/manifest.dart';
 import 'package:vgv_ai_cli/src/model/model.dart';
@@ -55,7 +56,9 @@ class const ReportingManifestStore(
   /// something, and returns whether it could.
   ///
   /// An empty [to] is always saved, which deletes the file, since one this
-  /// version reads as empty records nothing it can take back.
+  /// version reads as empty records nothing it can take back. The folder
+  /// it was kept in, such as a project's `.vgv_ai`, goes too once that
+  /// leaves it empty.
   ///
   /// A manifest that could not be saved still holds its old entries, so the
   /// files this run changed count as the user's until a later run records
@@ -65,6 +68,9 @@ class const ReportingManifestStore(
 
     try {
       _store.save(to);
+      if (to.entries.isEmpty) {
+        deleteEmptyAbove(_store.file, _store.home, _logger);
+      }
       return true;
     } on FileSystemException catch (error) {
       _logger.err(
