@@ -1,5 +1,5 @@
 import 'dart:convert';
-import 'dart:io' show Platform, ProcessException, ProcessResult, stdin;
+import 'dart:io' show Platform, ProcessException, ProcessResult;
 
 import 'package:file/file.dart';
 import 'package:file/memory.dart';
@@ -7,6 +7,7 @@ import 'package:mason_logger/mason_logger.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:test/test.dart';
 import 'package:vgv_ai_cli/src/commands/commands.dart';
+import 'package:vgv_ai_cli/src/commands/terminal.dart';
 import 'package:vgv_ai_cli/src/detect/detect.dart';
 import 'package:vgv_ai_cli/src/manifest/manifest.dart';
 import 'package:vgv_ai_cli/src/model/model.dart';
@@ -1804,7 +1805,7 @@ void main() {
           );
 
           expect(exitCode, ExitCode.success.code);
-          if (stdin.hasTerminal) {
+          if (stdinIsTerminal()) {
             verify(pickPlugins).called(1);
           } else {
             verifyNever(pickPlugins);
