@@ -97,7 +97,7 @@ void main() {
     test('encodes the version, plugins, owners and modes by name', () {
       final json = jsonDecode(
         InstallManifest(const [owned, merged], {wingspan}).encode(home: home),
-      ) as Map<String, dynamic>;
+      ) as Map<String, Object?>;
 
       expect(json['version'], 1);
       expect(json['plugins'], {

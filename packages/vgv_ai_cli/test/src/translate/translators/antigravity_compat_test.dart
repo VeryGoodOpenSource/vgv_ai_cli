@@ -6,6 +6,8 @@ import 'package:file/local.dart';
 import 'package:test/test.dart';
 import 'package:vgv_ai_cli/src/translate/translate.dart';
 
+import '../../../helpers/hook_run.dart';
+
 /// Runs [antigravityPreamble] and [antigravityCompatScript] for real,
 /// through bash and jq, on top of a stub script that records every payload
 /// it is handed. Skipped where bash or jq is missing.
@@ -48,7 +50,7 @@ exit "${EXIT:-0}"
 
     /// Runs the script on [payload] for [event], returning its exit code,
     /// stdout and stderr.
-    Future<(int, String, String)> run(
+    Future<HookRun> run(
       Map<String, Object?> payload, {
       String event = 'PreToolUse',
       Map<String, String> env = const {},
@@ -68,23 +70,11 @@ exit "${EXIT:-0}"
       );
       process.stdin.write(jsonEncode(payload));
       await process.stdin.close();
-      final out = process.stdout.transform(utf8.decoder).join();
-      final err = process.stderr.transform(utf8.decoder).join();
-      return (await process.exitCode, await out, await err);
+      return await HookRun.of(process);
     }
 
     /// Each run the script saw: the root it was given and its payload.
-    List<(String, Map<String, Object?>)> runs() => [
-      for (final record in log.readAsStringSync().split('\x1e'))
-        if (record.isNotEmpty)
-          switch (record.split('\x1f')) {
-            [final root, final payload] => (
-              root,
-              jsonDecode(payload) as Map<String, Object?>,
-            ),
-            _ => throw StateError('malformed record: $record'),
-          },
-    ];
+    List<LoggedRun> runs() => LoggedRun.allIn(log);
 
     /// What Antigravity sends for a tool call.
     Map<String, Object?> call(String tool, Map<String, Object?> args) => {
@@ -99,7 +89,7 @@ exit "${EXIT:-0}"
     test('hands the script a shell command as Claude Code names it', () async {
       await run(call('run_command', {'CommandLine': 'dart test', 'Cwd': '/'}));
 
-      final payload = runs().single.$2;
+      final payload = runs().single.payload;
       expect(payload['hook_event_name'], 'PreToolUse');
       expect(payload['tool_name'], 'Bash');
       expect(payload['tool_input'], containsPair('command', 'dart test'));
@@ -117,13 +107,17 @@ exit "${EXIT:-0}"
         await run(call('write_to_file', {'TargetFile': '/b.dart'}));
         await run(call('view_file', {'AbsolutePath': '/c.dart'}));
 
-        expect(runs().map((r) => r.$2['tool_name']), ['Edit', 'Write', 'Read']);
-        expect(runs().map((r) => r.$2['tool_input']), [
+        expect(runs().map((r) => r.payload['tool_name']), [
+          'Edit',
+          'Write',
+          'Read',
+        ]);
+        expect(runs().map((r) => r.payload['tool_input']), [
           containsPair('file_path', '/a.dart'),
           containsPair('file_path', '/b.dart'),
           containsPair('file_path', '/c.dart'),
         ]);
-        expect(runs().first.$2['hook_event_name'], 'PostToolUse');
+        expect(runs().first.payload['hook_event_name'], 'PostToolUse');
       },
     );
 
@@ -136,7 +130,7 @@ exit "${EXIT:-0}"
         }),
       );
 
-      final payload = runs().single.$2;
+      final payload = runs().single.payload;
       expect(payload['tool_name'], 'mcp__vgv_very-good-cli__test');
       expect(payload['tool_input'], {'directory': '/app'});
     });
@@ -144,7 +138,7 @@ exit "${EXIT:-0}"
     test('passes an unknown tool and its args through', () async {
       await run(call('mcp_very_good_cli_test', {'x': 1}));
 
-      final payload = runs().single.$2;
+      final payload = runs().single.payload;
       expect(payload['tool_name'], 'mcp_very_good_cli_test');
       expect(payload['tool_input'], {'x': 1});
     });
@@ -152,11 +146,11 @@ exit "${EXIT:-0}"
     test('hands the script the plugin root, quoted as it was', () async {
       await run(call('run_command', {'CommandLine': 'ls'}));
 
-      expect(runs().single.$1, pluginRoot.path);
+      expect(runs().single.root, pluginRoot.path);
     });
 
     test('lifts a permission decision to where Antigravity reads it', () async {
-      final (code, out, _) = await run(
+      final HookRun(exitCode: code, stdout: out) = await run(
         call('run_command', {'CommandLine': 'dart test'}),
         env: {
           'ANSWER': jsonEncode({
@@ -177,7 +171,7 @@ exit "${EXIT:-0}"
     });
 
     test('turns a denial on stderr before a tool into a decision', () async {
-      final (code, out, err) = await run(
+      final HookRun(exitCode: code, stdout: out, stderr: err) = await run(
         call('run_command', {'CommandLine': 'dart test'}),
         env: {'EXIT': '2', 'COMPLAINT': 'use the MCP tool'},
       );
@@ -191,7 +185,7 @@ exit "${EXIT:-0}"
     });
 
     test('prints nothing before a tool when the script says nothing', () async {
-      final (code, out, _) = await run(
+      final HookRun(exitCode: code, stdout: out) = await run(
         call('run_command', {'CommandLine': 'ls'}),
       );
 
@@ -202,7 +196,7 @@ exit "${EXIT:-0}"
     test(
       'answers an empty object after a tool, whatever the script said',
       () async {
-        final (code, out, err) = await run(
+        final HookRun(exitCode: code, stdout: out, stderr: err) = await run(
           call('replace_file_content', {'TargetFile': '/a.dart'}),
           event: 'PostToolUse',
           env: {'EXIT': '2', 'COMPLAINT': '1 issue found.', 'ANSWER': 'x'},
@@ -215,7 +209,7 @@ exit "${EXIT:-0}"
     );
 
     test('hands a session-start message to the agent as a step', () async {
-      final (_, out, _) = await run(
+      final HookRun(stdout: out) = await run(
         {
           'conversationId': 'c1',
           'workspacePaths': [temp.path],
@@ -232,7 +226,7 @@ exit "${EXIT:-0}"
     });
 
     test('prints what the script says on any other event as it came', () async {
-      final (_, out, _) = await run(
+      final HookRun(stdout: out) = await run(
         {'conversationId': 'c1'},
         event: 'Stop',
         env: {'ANSWER': '{"a":1}'},
@@ -249,7 +243,7 @@ exit "${EXIT:-0}"
       }
       final payload = call('run_command', {'CommandLine': 'ls'});
 
-      final (code, out, _) = await run(
+      final HookRun(exitCode: code, stdout: out) = await run(
         payload,
         path: bin.path,
         env: {'EXIT': '2', 'ANSWER': 'plain'},
@@ -257,13 +251,13 @@ exit "${EXIT:-0}"
 
       expect(code, 0);
       expect(out, 'plain\n');
-      expect(runs().single.$2, payload);
+      expect(runs().single.payload, payload);
     });
 
     test('re-runs itself when the script is executed directly', () async {
       await run(call('run_command', {'CommandLine': 'ls'}), direct: true);
 
-      expect(runs().single.$2['tool_name'], 'Bash');
+      expect(runs().single.payload['tool_name'], 'Bash');
     });
   }, skip: bash ? null : 'needs bash and jq on PATH');
 }

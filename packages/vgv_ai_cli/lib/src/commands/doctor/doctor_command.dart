@@ -149,12 +149,11 @@ class DoctorCommand({
   Future<Map<Harness, HarnessDetection>> _detect(Set<Harness> scope) async {
     final detections = await Future.wait([
       for (final harness in scope)
-        _detector.detect(harness).then((found) => (harness, found)),
+        _detector.detect(harness).then((found) => MapEntry(harness, found)),
     ]);
-    return {
-      for (final (harness, detection) in detections)
-        if (detection.installed) harness: detection,
-    };
+    return Map.fromEntries(
+      detections.where((detection) => detection.value.installed),
+    );
   }
 
   /// Why the report has no sections: nothing is installed yet, or nothing

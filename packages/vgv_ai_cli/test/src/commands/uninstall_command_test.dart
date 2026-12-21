@@ -86,8 +86,8 @@ void main() {
           mode: ChangeMode.mergeJson,
         );
 
-    Map<String, dynamic> readJson(File file) =>
-        jsonDecode(file.readAsStringSync()) as Map<String, dynamic>;
+    Map<String, Object?> readJson(File file) =>
+        jsonDecode(file.readAsStringSync()) as Map<String, Object?>;
 
     test('describes itself', () {
       final command = UninstallCommand(logger: logger);

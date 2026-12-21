@@ -104,8 +104,8 @@ void main() {
     ReverseOutcome reverseOne({bool force = false}) =>
         reverse(force: force).single.outcome;
 
-    Map<String, dynamic> readJson(File target) =>
-        jsonDecode(target.readAsStringSync()) as Map<String, dynamic>;
+    Map<String, Object?> readJson(File target) =>
+        jsonDecode(target.readAsStringSync()) as Map<String, Object?>;
 
     group('verify', () {
       test('reports a file that is gone as missing', () {

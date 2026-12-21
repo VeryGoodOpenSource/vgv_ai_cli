@@ -220,8 +220,8 @@ class const ManifestAuditor({
   /// not forced.
   String? _reverseToml(
     String original, {
-    required Map<String, dynamic> from,
-    required Map<String, dynamic> to,
+    required Map<String, Object?> from,
+    required Map<String, Object?> to,
     required bool force,
   }) {
     final withdrawn = TomlText(
@@ -263,7 +263,7 @@ class const ManifestAuditor({
   }
 
   /// [bytes] decoded as [format], or null when they cannot be.
-  Map<String, dynamic>? _decode(DocumentFormat format, List<int> bytes) =>
+  Map<String, Object?>? _decode(DocumentFormat format, List<int> bytes) =>
       switch (codec.decodeUtf8(bytes)) {
         final text? => format.decode(text),
         null => null,

@@ -45,7 +45,7 @@ sealed class const ManifestEntry({
   /// two cannot drift apart.
   static ManifestEntry? fromJson(Object? json) {
     if (json
-        case final Map<dynamic, dynamic> entry &&
+        case final Map<Object?, Object?> entry &&
             {
               'path': final String path,
               'owner': final String? owner,
@@ -67,7 +67,7 @@ sealed class const ManifestEntry({
   /// Decodes the fields of [json] that [mode] writes, or null when [mode] is
   /// unknown or its fields are missing.
   static ManifestEntry? _decode(
-    Map<dynamic, dynamic> json, {
+    Map<Object?, Object?> json, {
     required String path,
     required Harness? owner,
     required ChangeMode? mode,
@@ -76,7 +76,7 @@ sealed class const ManifestEntry({
     if (json case {'sha256': final String sha256} when mode == ChangeMode.own) {
       return OwnedFile(path: path, owner: owner, sha256: sha256);
     }
-    if (json case {'contribution': final Map<String, dynamic> contribution}
+    if (json case {'contribution': final Map<String, Object?> contribution}
         when format != null) {
       return MergedDocument(
         path: path,
@@ -85,7 +85,7 @@ sealed class const ManifestEntry({
         contribution: Contribution(contribution),
       );
     }
-    if (json case {'sections': final Map<String, dynamic> sections}
+    if (json case {'sections': final Map<String, Object?> sections}
         when mode == ChangeMode.mergeMarkdown) {
       return MarkdownSections(
         path: path,
@@ -224,7 +224,7 @@ class InstallManifest extends Equatable {
     return switch (json) {
       {
         'version': InstallManifest.version,
-        'entries': final List<dynamic> list,
+        'entries': final List<Object?> list,
       } =>
         InstallManifest([
           for (final item in list)
@@ -266,7 +266,7 @@ class InstallManifest extends Equatable {
   /// [item] with its path resolved against [home], or null when the path
   /// is absolute or leads out of [home].
   static Object? _resolved(Object? item, {required String home}) {
-    if (item is! Map<String, dynamic>) return null;
+    if (item is! Map<String, Object?>) return null;
 
     final relative = item['path'];
     if (relative is! String || p.isAbsolute(relative)) return null;

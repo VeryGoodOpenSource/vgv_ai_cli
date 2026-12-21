@@ -1434,10 +1434,10 @@ void main() {
         List<String> recorded() {
           final json = jsonDecode(
             project.childFile('.vgv_ai/manifest.json').readAsStringSync(),
-          ) as Map<String, dynamic>;
+          ) as Map<String, Object?>;
           return [
-            for (final entry in json['entries'] as List<dynamic>)
-              (entry as Map<String, dynamic>)['path'] as String,
+            for (final entry in json['entries']! as List<Object?>)
+              (entry! as Map<String, Object?>)['path']! as String,
           ];
         }
 
