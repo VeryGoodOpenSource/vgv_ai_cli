@@ -11,7 +11,7 @@ import 'package:vgv_ai_cli/src/model/subtraction.dart';
 /// subtracts it, all through the methods here, so the three cannot disagree
 /// about what VGV owns.
 /// {@endtemplate}
-extension type const Contribution(Map<String, dynamic> keys) {
+extension type const Contribution(Map<String, Object?> keys) {
   /// {@macro contribution}
   ///
   /// What of [written] is VGV's, given the document was [before] and VGV
@@ -21,8 +21,8 @@ extension type const Contribution(Map<String, dynamic> keys) {
   /// has not changed it since. Otherwise VGV owns only the entries it added
   /// to a list and what it owns inside a table.
   new of(
-    Map<String, dynamic> before,
-    Map<String, dynamic> written,
+    Map<String, Object?> before,
+    Map<String, Object?> written,
     Contribution managed,
   ) : this(_of(before, written, managed));
 
@@ -33,7 +33,7 @@ extension type const Contribution(Map<String, dynamic> keys) {
   bool get isEmpty => keys.isEmpty;
 
   /// The contribution as it is written to the manifest.
-  Map<String, dynamic> toJson() => keys;
+  Map<String, Object?> toJson() => keys;
 
   /// Whether VGV contributed [key] whole, as [current], and it is untouched.
   bool owns(String key, Object? current) =>
@@ -42,14 +42,14 @@ extension type const Contribution(Map<String, dynamic> keys) {
   /// What VGV contributed inside the table at [key], or [none] when [key]
   /// is not a table VGV contributed to.
   Contribution within(String key) => switch (keys[key]) {
-    final Map<String, dynamic> table => Contribution(table),
+    final Map<String, Object?> table => Contribution(table),
     _ => none,
   };
 
   /// The entries VGV appended to the list at [key], or empty when [key] is
   /// not a list VGV appended to.
-  List<dynamic> appendedTo(String key) => switch (keys[key]) {
-    final List<dynamic> entries => entries,
+  List<Object?> appendedTo(String key) => switch (keys[key]) {
+    final List<Object?> entries => entries,
     _ => const [],
   };
 
@@ -59,13 +59,13 @@ extension type const Contribution(Map<String, dynamic> keys) {
   /// A list is missing when any entry VGV appended is gone. Entries the user
   /// added beside VGV's are theirs and do not count. A list that is one
   /// value, such as an argv, has changed when it differs at all.
-  Drift compare(Map<String, dynamic> current) {
+  Drift compare(Map<String, Object?> current) {
     final missing = <String>[];
     final drifted = <String>[];
 
     void compare(
-      Map<String, dynamic> ours,
-      Map<String, dynamic> now,
+      Map<String, Object?> ours,
+      Map<String, Object?> now,
       List<String> path,
     ) {
       for (final MapEntry(:key, :value) in ours.entries) {
@@ -77,11 +77,11 @@ extension type const Contribution(Map<String, dynamic> keys) {
 
         switch ((value, now[key])) {
           case (
-            final Map<String, dynamic> ours,
-            final Map<String, dynamic> now,
+            final Map<String, Object?> ours,
+            final Map<String, Object?> now,
           ):
             compare(ours, now, keyPath);
-          case (final List<dynamic> ours, final List<dynamic> now)
+          case (final List<Object?> ours, final List<Object?> now)
               when _codec.mergesEntries(key):
             if (!ours.every((item) => _codec.listContains(now, item))) {
               missing.add(keyPath.join('.'));
@@ -101,7 +101,7 @@ extension type const Contribution(Map<String, dynamic> keys) {
   ///
   /// A value VGV wrote that the user has changed is kept, and reported as
   /// kept, unless forced. A table or list left empty goes with it.
-  Subtraction subtract(Map<String, dynamic> current, {required bool force}) {
+  Subtraction subtract(Map<String, Object?> current, {required bool force}) {
     final result = {...current};
     var kept = false;
 
@@ -123,12 +123,12 @@ extension type const Contribution(Map<String, dynamic> keys) {
 
 const _codec = DocumentCodec();
 
-Map<String, dynamic> _of(
-  Map<String, dynamic> before,
-  Map<String, dynamic> written,
+Map<String, Object?> _of(
+  Map<String, Object?> before,
+  Map<String, Object?> written,
   Contribution managed,
 ) {
-  final owned = <String, dynamic>{};
+  final owned = <String, Object?>{};
   for (final MapEntry(:key, :value) in written.entries) {
     if (!before.containsKey(key) || managed.owns(key, before[key])) {
       owned[key] = value;
@@ -158,13 +158,13 @@ Object? _partOf(
   required Object? prior,
   required Object? value,
   required Contribution within,
-  required List<dynamic> appended,
+  required List<Object?> appended,
 }) {
-  if (prior is Map<String, dynamic> && value is Map<String, dynamic>) {
+  if (prior is Map<String, Object?> && value is Map<String, Object?>) {
     return _of(prior, value, within);
   }
-  if (prior is List<dynamic> &&
-      value is List<dynamic> &&
+  if (prior is List<Object?> &&
+      value is List<Object?> &&
       _codec.mergesEntries(key)) {
     return [
       for (final item in value)
@@ -178,8 +178,8 @@ Object? _partOf(
 /// [appended] it last time.
 bool _isOwnedEntry(
   Object? item, {
-  required List<dynamic> prior,
-  required List<dynamic> appended,
+  required List<Object?> prior,
+  required List<Object?> appended,
 }) => !_codec.listContains(prior, item) || _codec.listContains(appended, item);
 
 /// What is left of [now], the value at [key], once [ours] is taken out of
@@ -190,14 +190,14 @@ _Subtracted _subtract(
   Object? ours, {
   required bool force,
 }) => switch ((now, ours)) {
-  (final Map<String, dynamic> now, final Map<String, dynamic> ours) =>
+  (final Map<String, Object?> now, final Map<String, Object?> ours) =>
     switch (Contribution(ours).subtract(now, force: force)) {
       Subtraction(:final remaining, :final kept) => _Subtracted(
         remaining: remaining,
         kept: kept,
       ),
     },
-  (final List<dynamic> now, final List<dynamic> ours)
+  (final List<Object?> now, final List<Object?> ours)
       when _codec.mergesEntries(key) =>
     _Subtracted(
       remaining: [

@@ -73,8 +73,8 @@ void main() {
           mode: mode,
         );
 
-    Map<String, dynamic> readJson(File target) =>
-        jsonDecode(target.readAsStringSync()) as Map<String, dynamic>;
+    Map<String, Object?> readJson(File target) =>
+        jsonDecode(target.readAsStringSync()) as Map<String, Object?>;
 
     group('own', () {
       test('creates a file that did not exist', () {
@@ -241,7 +241,7 @@ void main() {
       });
 
       group('an argv', () {
-        Map<String, dynamic> server(List<String> command) => {
+        Map<String, Object?> server(List<String> command) => {
           'mcp': {
             'context7': {'type': 'local', 'command': command},
           },
@@ -485,7 +485,7 @@ void main() {
     });
 
     group('mergeToml', () {
-      Map<String, dynamic> readToml(File target) =>
+      Map<String, Object?> readToml(File target) =>
           TomlDocument.parse(target.readAsStringSync()).toMap();
 
       test('writes incoming content into an empty target', () {
@@ -594,7 +594,7 @@ void main() {
         expect(target.readAsStringSync(), startsWith(original));
         expect(
           readToml(target)['mcp_servers'],
-          isA<Map<String, dynamic>>().having((m) => m.keys, 'keys', [
+          isA<Map<String, Object?>>().having((m) => m.keys, 'keys', [
             'mine',
             'dart',
           ]),
@@ -1370,7 +1370,7 @@ void main() {
             }),
           );
           final written = readJson(settings);
-          (written['mcpServers'] as Map<String, dynamic>)['mine'] = {
+          (written['mcpServers']! as Map<String, Object?>)['mine'] = {
             'command': 'mine',
           };
           settings.writeAsStringSync(jsonEncode(written));

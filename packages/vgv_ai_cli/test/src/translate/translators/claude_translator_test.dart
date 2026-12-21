@@ -42,7 +42,7 @@ void main() {
       final wingspan = vgvPlugins.first;
       final settings = jsonDecode(
         translator.settings(pluginAssets(plugins: [wingspan])),
-      ) as Map<String, dynamic>;
+      ) as Map<String, Object?>;
 
       expect(settings['enabledPlugins'], {
         '${wingspan.name}@very-good-claude-code-marketplace': true,
