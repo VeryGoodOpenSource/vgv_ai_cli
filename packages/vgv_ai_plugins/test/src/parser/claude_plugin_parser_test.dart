@@ -415,6 +415,73 @@ void main() {
         );
       });
 
+      group('started from a script the plugin ships', () {
+        late Directory root;
+
+        setUp(() {
+          root = MemoryFileSystem.test().directory('/cache/flutter');
+          root.childFile('mcp/dart.sh')
+            ..createSync(recursive: true)
+            ..writeAsStringSync('#!/bin/bash\nexec dart mcp-server\n');
+          root.childFile('.mcp.json').writeAsStringSync(r'''
+{
+  "mcpServers": {
+    "dart": {
+      "command": "${CLAUDE_PLUGIN_ROOT}/bin/run",
+      "args": ["${CLAUDE_PLUGIN_ROOT}/mcp/dart.sh", "--stdio"],
+      "env": {"CONFIG": "${CLAUDE_PLUGIN_ROOT}/config/dart.json"}
+    },
+    "remote": {"url": "https://x/${CLAUDE_PLUGIN_ROOT}/assets"}
+  }
+}
+''');
+        });
+
+        test('resolves CLAUDE_PLUGIN_ROOT in command, args and env', () {
+          expect(
+            const ClaudePluginParser().parse(root).mcpServers.first,
+            isA<LocalMCPServer>()
+                .having((s) => s.command, 'command', '/cache/flutter/bin/run')
+                .having((s) => s.args, 'args', [
+                  '/cache/flutter/mcp/dart.sh',
+                  '--stdio',
+                ])
+                .having((s) => s.env, 'env', {
+                  'CONFIG': '/cache/flutter/config/dart.json',
+                }),
+          );
+        });
+
+        test('spells CLAUDE_PLUGIN_ROOT as a given root reference', () {
+          final server = const ClaudePluginParser()
+              .parse(root, rootReference: '.vgv_ai/plugins/x@v1')
+              .mcpServers
+              .whereType<LocalMCPServer>()
+              .single;
+
+          expect(server.args.first, '.vgv_ai/plugins/x@v1/mcp/dart.sh');
+        });
+
+        test('lists the top-level entries the local server names', () {
+          expect(const ClaudePluginParser().parse(root).referencedEntries, [
+            'bin',
+            'config',
+            'mcp',
+          ]);
+        });
+
+        test('reads a remote server as written', () {
+          expect(
+            const ClaudePluginParser().parse(root).mcpServers.last,
+            isA<RemoteMCPServer>().having(
+              (s) => s.url,
+              'url',
+              r'https://x/${CLAUDE_PLUGIN_ROOT}/assets',
+            ),
+          );
+        });
+      });
+
       group('throws, naming the file and field, for', () {
         /// Parses a plugin whose `.mcp.json` declares [servers].
         void parseServers(String servers) {

@@ -25,8 +25,8 @@ class const PluginAssets({
   final List<PluginRef> plugins = const [],
 
   /// The top-level entries of the plugin root, such as `references`, that a
-  /// skill or agent body names, sorted. A body reads them in place, so a
-  /// copy of the skills alone needs them copied beside it.
+  /// skill or agent body or a local MCP server names, sorted. Each reads them
+  /// in place, so a copy of the skills alone needs them copied beside it.
   final List<String> referencedEntries = const [],
 }) {
   /// {@macro plugin_assets}
