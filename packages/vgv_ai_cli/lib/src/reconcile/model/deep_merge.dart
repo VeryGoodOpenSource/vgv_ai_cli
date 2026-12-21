@@ -4,10 +4,10 @@
 /// {@endtemplate}
 class const DeepMerge({
   /// The document with VGV's contribution merged in.
-  required final Map<String, dynamic> merged,
+  required final Map<String, Object?> merged,
 
   /// Every key the document lacked, and the entries a list gained.
-  required final Map<String, dynamic> added,
+  required final Map<String, Object?> added,
 
   /// Whether the merge kept a value the user set in place of VGV's.
   required final bool declined,

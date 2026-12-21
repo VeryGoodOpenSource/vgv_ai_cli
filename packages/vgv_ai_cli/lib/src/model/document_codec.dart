@@ -29,7 +29,7 @@ class const DocumentCodec({
   bool mergesEntries(String key) => !_argvKeys.contains(key);
 
   /// Whether [list] holds a value structurally equal to [item].
-  bool listContains(List<dynamic> list, Object? item) {
+  bool listContains(List<Object?> list, Object? item) {
     return list.any((entry) => deepEquality.equals(entry, item));
   }
 

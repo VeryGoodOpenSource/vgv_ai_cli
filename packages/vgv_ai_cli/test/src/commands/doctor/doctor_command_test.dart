@@ -14,6 +14,7 @@ import 'package:vgv_ai_cli/src/resolve/resolve.dart';
 import 'package:vgv_ai_cli/src/translate/translate.dart';
 import 'package:vgv_ai_plugins/vgv_ai_plugins.dart';
 
+import '../../../helpers/installed_plugins.dart';
 import '../../../helpers/test_runner.dart';
 
 class _MockDetector extends Mock implements HarnessDetector;
@@ -141,11 +142,6 @@ void main() {
     File homeFile(String relative) =>
         fs.file(fs.path.join(home.path, relative));
 
-    /// Every pinned plugin, at its pinned version.
-    final pinned = {
-      for (final plugin in vgvPlugins) plugin.name: plugin.version,
-    };
-
     /// Installs [changes] with the real reconciler, recording the pinned
     /// plugin versions for each harness it writes for, as `install` does,
     /// and plans them again, so they are current unless a test changes the
@@ -157,7 +153,8 @@ void main() {
       store.save(
         manifest.withPlugins({
           ...manifest.plugins,
-          for (final change in changes) ?change.harness: pinned,
+          for (final change in changes)
+            if (change.harness case final harness?) ...harness.pinned,
         }),
       );
       translator.changes.addAll(changes);
@@ -751,13 +748,15 @@ void main() {
     group('plugin versions', () {
       final wingspan = vgvPlugins.first;
 
-      void installWith(Map<String, String> plugins) {
+      final codexWingspan = Harness.codex.installed(wingspan);
+
+      void installWith(Set<InstalledPlugin> plugins) {
         install([owned('.codex/agents/a.toml', harness: Harness.codex)]);
-        store.save(store.load()!.withPlugins({Harness.codex: plugins}));
+        store.save(store.load()!.withPlugins(plugins));
       }
 
       test('an older recorded version exits 70 with the install fix', () async {
-        installWith({...pinned, wingspan.name: '0.0.1'});
+        installWith(Harness.codex.pinnedWith(codexWingspan.at('0.0.1')));
 
         final exitCode = await runDoctor();
 
@@ -770,7 +769,7 @@ void main() {
       });
 
       test('a newer recorded version is stale, with the same fix', () async {
-        installWith({...pinned, wingspan.name: '99.0.0'});
+        installWith(Harness.codex.pinnedWith(codexWingspan.at('99.0.0')));
 
         final exitCode = await runDoctor();
 
@@ -798,7 +797,7 @@ void main() {
       test(
         'only the plugins a harness was installed from are checked',
         () async {
-          installWith({wingspan.name: wingspan.version});
+          installWith({codexWingspan});
 
           await runDoctor();
 
@@ -817,8 +816,8 @@ void main() {
           ]);
           store.save(
             store.load()!.withPlugins({
-              Harness.codex: {wingspan.name: wingspan.version},
-              Harness.gemini: pinned,
+              codexWingspan,
+              ...Harness.gemini.pinned,
             }),
           );
 
@@ -838,11 +837,7 @@ void main() {
         'the fix names the plugins the harness was installed from',
         () async {
           install([owned('.codex/agents/a.toml', harness: Harness.codex)]);
-          store.save(
-            store.load()!.withPlugins({
-              Harness.codex: {wingspan.name: '0.0.1'},
-            }),
-          );
+          store.save(store.load()!.withPlugins({codexWingspan.at('0.0.1')}));
 
           await runDoctor();
 
@@ -859,8 +854,8 @@ void main() {
         ]);
         store.save(
           store.load()!.withPlugins({
-            Harness.codex: {...pinned, wingspan.name: '0.0.1'},
-            Harness.gemini: pinned,
+            ...Harness.codex.pinnedWith(codexWingspan.at('0.0.1')),
+            ...Harness.gemini.pinned,
           }),
         );
 
@@ -879,11 +874,7 @@ void main() {
           owned('.agents/skills/a/SKILL.md'),
           owned('.codex/agents/a.toml', harness: Harness.codex),
         ]);
-        store.save(
-          store.load()!.withPlugins({
-            Harness.codex: {wingspan.name: wingspan.version},
-          }),
-        );
+        store.save(store.load()!.withPlugins({codexWingspan}));
         homeFile('.agents/skills/a/SKILL.md').deleteSync();
 
         await runDoctor();
@@ -901,10 +892,7 @@ void main() {
           owned('.gemini/agents/a.md', harness: Harness.gemini),
         ]);
         store.save(
-          store.load()!.withPlugins({
-            Harness.codex: {wingspan.name: wingspan.version},
-            Harness.gemini: pinned,
-          }),
+          store.load()!.withPlugins({codexWingspan, ...Harness.gemini.pinned}),
         );
         homeFile('.agents/skills/a/SKILL.md').deleteSync();
 
@@ -927,8 +915,8 @@ void main() {
           ]);
           store.save(
             store.load()!.withPlugins({
-              Harness.codex: {wingspan.name: wingspan.version},
-              Harness.gemini: pinned,
+              codexWingspan,
+              ...Harness.gemini.pinned,
             }),
           );
           homeFile('.agents/skills/a/SKILL.md').deleteSync();

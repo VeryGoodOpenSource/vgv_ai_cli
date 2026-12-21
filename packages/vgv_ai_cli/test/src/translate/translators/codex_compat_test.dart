@@ -6,6 +6,8 @@ import 'package:file/local.dart';
 import 'package:test/test.dart';
 import 'package:vgv_ai_cli/src/translate/translate.dart';
 
+import '../../../helpers/hook_run.dart';
+
 /// Runs [codexPreamble] and [codexCompatScript] for real, through bash and
 /// jq, on top of a stub script that records every payload it is handed.
 /// Skipped where bash or jq is missing.
@@ -62,8 +64,8 @@ exit 0
       writeScript();
     });
 
-    /// Runs the script on [payload], returning its exit code and stdout.
-    Future<(int, String)> run(
+    /// Runs the script on [payload], returning what it did.
+    Future<HookRun> run(
       Map<String, Object?> payload, {
       Map<String, String> env = const {},
       bool direct = false,
@@ -77,23 +79,11 @@ exit 0
       );
       process.stdin.write(jsonEncode(payload));
       await process.stdin.close();
-      final out = await process.stdout.transform(utf8.decoder).join();
-      await process.stderr.drain<void>();
-      return (await process.exitCode, out);
+      return await HookRun.of(process);
     }
 
     /// Each run the script saw: the root it was given and its payload.
-    List<(String, Map<String, Object?>)> runs() => [
-      for (final record in log.readAsStringSync().split('\x1e'))
-        if (record.isNotEmpty)
-          switch (record.split('\x1f')) {
-            [final root, final payload] => (
-              root,
-              jsonDecode(payload) as Map<String, Object?>,
-            ),
-            _ => throw StateError('malformed record: $record'),
-          },
-    ];
+    List<LoggedRun> runs() => LoggedRun.allIn(log);
 
     /// What Codex sends for an apply_patch whose headers are [lines].
     Map<String, Object?> patch(
@@ -111,7 +101,7 @@ exit 0
 
     /// The tool and file of each run, as `Edit /path`.
     List<String> edits() => [
-      for (final (_, payload) in runs())
+      for (final LoggedRun(:payload) in runs())
         switch (payload) {
           {'tool_name': final tool, 'tool_input': {'file_path': final path}} =>
             '$tool $path',
@@ -125,7 +115,7 @@ exit 0
       temp.childDirectory('lib').createSync();
       temp.childFile('lib/added.dart').writeAsStringSync('');
 
-      final (code, _) = await run(
+      final HookRun(exitCode: code) = await run(
         patch([
           '*** Update File: old.dart',
           '*** Delete File: gone.dart',
@@ -168,7 +158,7 @@ exit 0
 
       await run(patch(['*** Update File: a.dart']));
 
-      expect(runs().single.$1, pluginRoot.path);
+      expect(runs().single.root, pluginRoot.path);
     });
 
     test('exits with the first failure after running every file', () async {
@@ -176,7 +166,7 @@ exit 0
         temp.childFile(name).writeAsStringSync('');
       }
 
-      final (code, _) = await run(
+      final HookRun(exitCode: code) = await run(
         patch([
           '*** Update File: a.dart',
           '*** Update File: b.dart',
@@ -193,7 +183,7 @@ exit 0
       temp.childFile('a.dart').writeAsStringSync('');
       temp.childFile('b.dart').writeAsStringSync('');
 
-      final (code, out) = await run(
+      final HookRun(exitCode: code, stdout: out) = await run(
         patch(['*** Update File: a.dart', '*** Update File: b.dart']),
         env: {'ANSWERS': 'a.dart=allow b.dart=deny'},
       );
@@ -208,7 +198,7 @@ exit 0
       temp.childFile('a.dart').writeAsStringSync('');
       temp.childFile('b.dart').writeAsStringSync('');
 
-      final (_, out) = await run(
+      final HookRun(stdout: out) = await run(
         patch(['*** Update File: a.dart', '*** Update File: b.dart']),
         env: {'ANSWERS': 'a.dart=allow b.dart=allow'},
       );
@@ -219,10 +209,10 @@ exit 0
     test('passes a patch naming no file on disk through as it came', () async {
       final payload = patch(['*** Delete File: gone.dart']);
 
-      final (code, _) = await run(payload);
+      final HookRun(exitCode: code) = await run(payload);
 
       expect(code, 0);
-      expect(runs().single.$2, payload);
+      expect(runs().single.payload, payload);
     });
 
     test(
@@ -240,7 +230,7 @@ exit 0
 
         await run(payload);
 
-        expect(runs().single.$2, payload);
+        expect(runs().single.payload, payload);
       },
     );
 
@@ -252,7 +242,7 @@ exit 0
 
       await run(payload);
 
-      expect(runs().single.$2, payload);
+      expect(runs().single.payload, payload);
     });
 
     test('passes every payload through when jq is missing', () async {
@@ -264,10 +254,10 @@ exit 0
       }
       final payload = patch(['*** Update File: a.dart']);
 
-      final (code, _) = await run(payload, path: bin.path);
+      final HookRun(exitCode: code) = await run(payload, path: bin.path);
 
       expect(code, 0);
-      expect(runs().single.$2, payload);
+      expect(runs().single.payload, payload);
     });
 
     test('runs a scoped script for its agent alone', () async {
@@ -280,12 +270,12 @@ exit 0
       final theirs = {...mine, 'agent_type': 'planner'};
       final nobody = {...mine}..remove('agent_type');
 
-      final (code, _) = await run(theirs);
+      final HookRun(exitCode: code) = await run(theirs);
       await run(nobody);
       await run(mine);
 
       expect(code, 0);
-      expect(runs().map((r) => r.$2), [mine]);
+      expect(runs().map((r) => r.payload), [mine]);
     });
 
     test('re-runs itself when the script is executed directly', () async {
@@ -293,7 +283,7 @@ exit 0
 
       await run(patch(['*** Update File: a.dart']), direct: true);
 
-      expect(runs().single.$2['tool_name'], 'Edit');
+      expect(runs().single.payload['tool_name'], 'Edit');
     });
   }, skip: bash ? null : 'needs bash and jq on PATH');
 }

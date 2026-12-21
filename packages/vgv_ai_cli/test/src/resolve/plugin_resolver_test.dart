@@ -4,6 +4,7 @@ import 'package:file/file.dart';
 import 'package:file/memory.dart';
 import 'package:test/test.dart';
 import 'package:vgv_ai_cli/src/model/model.dart';
+import 'package:vgv_ai_cli/src/resolve/content_hash.dart';
 import 'package:vgv_ai_cli/src/resolve/resolve.dart';
 import 'package:vgv_ai_plugins/vgv_ai_plugins.dart';
 
@@ -139,6 +140,20 @@ void main() {
         ),
         ['wingspan ${cached(wingspan)}', 'flutter ${cached(flutter)}'],
       );
+    });
+
+    test('hashes what each plugin was resolved to', () async {
+      cache(wingspan);
+      final resolver = PluginResolver(
+        runProcess: processes.never,
+        parser: parser,
+        plugins: const [wingspan],
+      );
+
+      final resolution = await resolver.resolve(home);
+
+      final directory = (resolution as ResolvedAssets).directories.single;
+      expect(directory.sha256, directory.directory.contentHash());
     });
 
     test('reports the entries each plugin references', () async {

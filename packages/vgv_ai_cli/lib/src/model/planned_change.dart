@@ -75,12 +75,12 @@ enum DocumentFormat {
   /// Gemini and OpenCode accept comments in their JSON settings, and a file
   /// that has them lands here as malformed. Rewriting it would drop the
   /// comments, so it is reported as unparseable for the user to edit by hand.
-  Map<String, dynamic>? decode(String source) {
+  Map<String, Object?>? decode(String source) {
     try {
       return switch (this) {
         json => switch (jsonDecode(source)) {
-          final Map<dynamic, dynamic> decoded =>
-            decoded.cast<String, dynamic>(),
+          final Map<Object?, Object?> decoded =>
+            decoded.cast<String, Object?>(),
           _ => null,
         },
         toml => TomlDocument.parse(source).toMap(),
@@ -93,7 +93,7 @@ enum DocumentFormat {
   }
 
   /// Encodes [document] back to canonical text with a trailing newline.
-  String encode(Map<String, dynamic> document) => switch (this) {
+  String encode(Map<String, Object?> document) => switch (this) {
     json => '${_jsonEncoder.convert(document)}\n',
     toml => '${TomlDocument.fromMap(document).toString().trim()}\n',
   };

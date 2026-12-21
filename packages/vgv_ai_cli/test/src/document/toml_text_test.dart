@@ -13,7 +13,7 @@ void main() {
       List<String> table = const [],
     }) => TomlText(text).upsert(table: table, key: key, value: value).source;
 
-    Map<String, dynamic> parse(String text) => TomlDocument.parse(text).toMap();
+    Map<String, Object?> parse(String text) => TomlDocument.parse(text).toMap();
 
     group('upsert', () {
       test('writes a new table into an empty document', () {
@@ -230,7 +230,7 @@ void main() {
     });
 
     group('edit', () {
-      String? edit(String original, {required Map<String, dynamic> merged}) {
+      String? edit(String original, {required Map<String, Object?> merged}) {
         final existing = parse(original);
         return TomlText(original)
             .edit(
@@ -379,7 +379,7 @@ void main() {
     group('withdraw', () {
       String? withdraw(
         String text, {
-        required Map<String, dynamic> remaining,
+        required Map<String, Object?> remaining,
       }) =>
           TomlText(text)
               .withdraw(existing: parse(text), remaining: remaining)

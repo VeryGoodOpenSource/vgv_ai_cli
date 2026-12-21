@@ -270,7 +270,7 @@ class _Run({
   /// so it happens only when forced and no edit in place works.
   String? _rewriteToml(
     String original, {
-    required Map<String, dynamic> existing,
+    required Map<String, Object?> existing,
     required DeepMerge merge,
   }) {
     final edited = TomlText(
@@ -284,8 +284,8 @@ class _Run({
   /// last time, and collects what the merge added: every key [base] lacks,
   /// and the entries a list gained.
   DeepMerge _deepMerge(
-    Map<String, dynamic> base,
-    Map<String, dynamic> addition,
+    Map<String, Object?> base,
+    Map<String, Object?> addition,
     Contribution managed,
   ) {
     final merges = {
@@ -309,7 +309,7 @@ class _Run({
   /// Merges [value] into [base] at [key], as [_deepMerge] does for each of
   /// its keys.
   KeyMerge _mergeOneKey(
-    Map<String, dynamic> base,
+    Map<String, Object?> base,
     String key,
     Object? value,
     Contribution managed,
@@ -320,8 +320,8 @@ class _Run({
       // key a plugin stops writing stays until uninstall, whether or not
       // the user has added keys beside it.
       (
-        final Map<dynamic, dynamic> existing,
-        final Map<dynamic, dynamic> value,
+        final Map<Object?, Object?> existing,
+        final Map<Object?, Object?> value,
       ) =>
         KeyMerge.table(
           _deepMerge(existing.cast(), value.cast(), managed.within(key)),
@@ -329,7 +329,7 @@ class _Run({
       _ when !base.containsKey(key) => KeyMerge.added(value),
       // VGV's own and untouched since: VGV's to write.
       _ when managed.owns(key, existing) => KeyMerge.replaced(value),
-      (final List<dynamic> existing, final List<dynamic> value)
+      (final List<Object?> existing, final List<Object?> value)
           when codec.mergesEntries(key) =>
         KeyMerge.union(existing, [
           for (final item in value)

@@ -25,12 +25,12 @@ class const TomlText(
   ///
   /// [map] encoded as canonical TOML with a trailing newline.
   new encode(
-    Map<String, dynamic> map, {
+    Map<String, Object?> map, {
     DocumentCodec codec = const DocumentCodec(),
   }) : this(DocumentFormat.toml.encode(map), codec: codec);
 
   /// What [source] decodes to, or null when it is malformed.
-  Map<String, dynamic>? decode() => DocumentFormat.toml.decode(source);
+  Map<String, Object?>? decode() => DocumentFormat.toml.decode(source);
 
   /// This text with [merged] written into it, or null when no edit can.
   ///
@@ -41,9 +41,9 @@ class const TomlText(
   /// key that changed covers a key added to a table the user already has, or
   /// a value VGV replaces. The text keeps its line endings.
   TomlText? edit({
-    required Map<String, dynamic> existing,
-    required Map<String, dynamic> merged,
-    required Map<String, dynamic> added,
+    required Map<String, Object?> existing,
+    required Map<String, Object?> merged,
+    required Map<String, Object?> added,
   }) {
     final NormalizedText(:text, :restore) = NormalizedText.from(source);
 
@@ -70,8 +70,8 @@ class const TomlText(
   /// change is kept as written. Install appends after a blank line, so what
   /// is left at the end of the text is trimmed back to one line ending.
   TomlText? withdraw({
-    required Map<String, dynamic> existing,
-    required Map<String, dynamic> remaining,
+    required Map<String, Object?> existing,
+    required Map<String, Object?> remaining,
   }) {
     final NormalizedText(:text, :restore) = NormalizedText.from(source);
     final edited = _withSource(text)
@@ -107,7 +107,7 @@ class const TomlText(
     final region = TomlScanner(lines).region(table: table);
 
     if (region == null) {
-      final nested = table.reversed.fold<Map<String, dynamic>>({
+      final nested = table.reversed.fold<Map<String, Object?>>({
         key: value,
       }, (inner, segment) => {segment: inner});
       final kept = source.trimRight();
@@ -173,16 +173,16 @@ class const TomlText(
   /// decoded form at [table]: every value that differs upserted, and every
   /// key and table [target] drops removed.
   TomlText _rewrite({
-    required Map<String, dynamic> existing,
-    required Map<String, dynamic> target,
+    required Map<String, Object?> existing,
+    required Map<String, Object?> target,
     List<String> table = const [],
   }) {
     var edited = this;
     for (final MapEntry(:key, :value) in target.entries) {
       final before = existing[key];
-      if (value is Map<String, dynamic>) {
+      if (value is Map<String, Object?>) {
         edited = edited._rewrite(
-          existing: before is Map<String, dynamic> ? before : const {},
+          existing: before is Map<String, Object?> ? before : const {},
           target: value,
           table: [...table, key],
         );
@@ -195,7 +195,7 @@ class const TomlText(
       if (target.containsKey(key)) continue;
 
       final path = [...table, key];
-      edited = value is Map<String, dynamic>
+      edited = value is Map<String, Object?>
           ? edited
                 ._rewrite(existing: value, target: const {}, table: path)
                 .removeTable(path)
@@ -206,5 +206,5 @@ class const TomlText(
 }
 
 /// [map] as TOML statements, without the trailing newline.
-String _encode(Map<String, dynamic> map) =>
+String _encode(Map<String, Object?> map) =>
     TomlText.encode(map).source.trimRight();

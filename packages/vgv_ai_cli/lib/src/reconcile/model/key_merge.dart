@@ -59,10 +59,10 @@ class const KeyMerge._({
   /// {@macro key_merge}
   ///
   /// The key holds the user's [existing] list with [gained] appended.
-  new union(List<dynamic> existing, List<dynamic> gained)
+  new union(List<Object?> existing, List<Object?> gained)
     : this._(
         writes: true,
-        value: <dynamic>[...existing, ...gained],
+        value: <Object?>[...existing, ...gained],
         adds: gained.isNotEmpty,
         added: gained,
         declined: false,

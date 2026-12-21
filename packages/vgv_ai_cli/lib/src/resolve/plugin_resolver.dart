@@ -2,6 +2,7 @@ import 'dart:io' show Process;
 
 import 'package:file/file.dart';
 import 'package:vgv_ai_cli/src/model/model.dart';
+import 'package:vgv_ai_cli/src/resolve/content_hash.dart';
 import 'package:vgv_ai_cli/src/resolve/model/model.dart';
 import 'package:vgv_ai_plugins/vgv_ai_plugins.dart';
 
@@ -100,6 +101,7 @@ class const PluginResolver({
                 PluginDirectory(
                   plugin: plugin,
                   directory: directory,
+                  sha256: directory.contentHash(),
                   referencedEntries: assets.referencedEntries,
                 ),
               ],
