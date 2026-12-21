@@ -597,6 +597,7 @@ void main() {
                 gitRef: 'v1.0.0',
               ),
               directory: fs.directory('/cache/ffca'),
+              sha256: 'abc',
               referencedEntries: const ['references'],
             ),
           ];
