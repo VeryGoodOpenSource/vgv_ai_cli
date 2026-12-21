@@ -3,7 +3,8 @@
 #
 #   curl -fsSL https://raw.githubusercontent.com/VeryGoodOpenSource/vgv_ai_cli/main/tool/install.sh | bash
 #
-# VGV_AI_VERSION      Version to install, such as 0.1.0. Defaults to the latest release.
+# VGV_AI_VERSION      Version to install, such as 0.1.0. Defaults to the latest release,
+#                     which needs git to look up.
 # VGV_AI_INSTALL_DIR  Directory to install into. Defaults to $HOME/.local/bin.
 #
 # Rerun it to upgrade in place.
@@ -37,14 +38,18 @@ detect_arch() {
   esac
 }
 
-# The newest release tagged vX.Y.Z, skipping the vgv_ai_plugins-vX.Y.Z releases.
+# The newest tag vX.Y.Z, skipping the vgv_ai_plugins-vX.Y.Z tags and prereleases.
+# Lists the tags over git rather than the GitHub REST API, which sandboxes often
+# block and which rate-limits unauthenticated requests per IP.
 latest_version() {
-  local releases
-  releases="$(curl -fsSL "https://api.github.com/repos/$repo/releases?per_page=20")" ||
-    fail "could not list the releases of $repo"
-  printf '%s\n' "$releases" |
-    sed -n 's/.*"tag_name": *"v\([0-9][^"]*\)".*/\1/p' |
-    head -n 1
+  require git
+  local tags
+  tags="$(git ls-remote --tags --refs "https://github.com/$repo" 'v[0-9]*')" ||
+    fail "could not list the tags of $repo"
+  printf '%s\n' "$tags" |
+    sed -n 's|.*refs/tags/v\([0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\)$|\1|p' |
+    sort -t . -k1,1n -k2,2n -k3,3n |
+    tail -n 1
 }
 
 sha256() {

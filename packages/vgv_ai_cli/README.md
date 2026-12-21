@@ -28,7 +28,8 @@ Naming the formula in full taps the repository and
 
 The script downloads the prebuilt executable for your platform from the latest
 GitHub release, checks it against its published SHA-256, and installs it to
-`~/.local/bin`. It needs no Dart SDK.
+`~/.local/bin`. It needs no Dart SDK, but it looks up the latest release with
+`git`.
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/VeryGoodOpenSource/vgv_ai_cli/main/tool/install.sh | bash
