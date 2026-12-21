@@ -1,5 +1,36 @@
 # Changelog
 
+## [0.5.0](https://github.com/VeryGoodOpenSource/vgv_ai_cli/compare/v0.4.0...v0.5.0) (2026-12-21)
+
+
+### Features
+
+* add --project scope to uninstall ([#177](https://github.com/VeryGoodOpenSource/vgv_ai_cli/issues/177)) ([cda5f35](https://github.com/VeryGoodOpenSource/vgv_ai_cli/commit/cda5f35674a1b739a052bc7a3b13a97d4496e9b3))
+* install into a project with --project ([#155](https://github.com/VeryGoodOpenSource/vgv_ai_cli/issues/155)) ([48310b9](https://github.com/VeryGoodOpenSource/vgv_ai_cli/commit/48310b9a3e6a8f48b9d12e076361cf7f64e91236))
+* record plugin tag and content hash in the manifest ([#176](https://github.com/VeryGoodOpenSource/vgv_ai_cli/issues/176)) ([f834c4f](https://github.com/VeryGoodOpenSource/vgv_ai_cli/commit/f834c4fb276f209cdcb5aca0eefdc84889d0517e))
+
+
+### Bug Fixes
+
+* **install:** find the latest release without the GitHub REST API ([#182](https://github.com/VeryGoodOpenSource/vgv_ai_cli/issues/182)) ([fdc0173](https://github.com/VeryGoodOpenSource/vgv_ai_cli/commit/fdc01739ab996c0e48acaceef5bb87f873aa93f1))
+* resolve ${CLAUDE_PLUGIN_ROOT} in MCP server commands ([#185](https://github.com/VeryGoodOpenSource/vgv_ai_cli/issues/185)) ([42b33cc](https://github.com/VeryGoodOpenSource/vgv_ai_cli/commit/42b33ccbbdf5d9567f1de91bb6206162c287f1d9))
+* skip plugin picker when stdin is not a usable terminal ([#184](https://github.com/VeryGoodOpenSource/vgv_ai_cli/issues/184)) ([3c8d984](https://github.com/VeryGoodOpenSource/vgv_ai_cli/commit/3c8d9841dff0816736a8596411cb6cd96d038643))
+
+
+### Refactors
+
+* **vgv_ai_cli:** replace dynamic and records with typed models ([#187](https://github.com/VeryGoodOpenSource/vgv_ai_cli/issues/187)) ([adc7e90](https://github.com/VeryGoodOpenSource/vgv_ai_cli/commit/adc7e90eb9487c41d1c9f5aa5f8a460e4f97f5b8))
+
+
+### Miscellaneous Chores
+
+* upgrade very_good_analysis to 11.1.0 ([#170](https://github.com/VeryGoodOpenSource/vgv_ai_cli/issues/170)) ([b7ee056](https://github.com/VeryGoodOpenSource/vgv_ai_cli/commit/b7ee056285eed939f3e8c7841964582d7d29b509))
+
+
+### Docs
+
+* split AGENTS.md by package ([#186](https://github.com/VeryGoodOpenSource/vgv_ai_cli/issues/186)) ([8ade3c2](https://github.com/VeryGoodOpenSource/vgv_ai_cli/commit/8ade3c29b9b427f08431c10aacf6f075fada28ff))
+
 ## [0.4.0](https://github.com/VeryGoodOpenSource/vgv_ai_cli/compare/v0.3.0...v0.4.0) (2026-11-26)
 
 
