@@ -44,7 +44,7 @@ jobs:
           ref: ${{ env.TAG }}
 
       - name: 🎯 Setup Dart
-        uses: dart-lang/setup-dart@v1.8.2
+        uses: dart-lang/setup-dart@v1.9.0
         with:
           sdk: "3.14.0"
 
