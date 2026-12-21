@@ -111,7 +111,7 @@ open coverage/index.html
   sits above it. `detect/`, `resolve/`, `translate/`, `reconcile/` and
   `manifest/` are the features, each importing `model/` and `document/` but
   never another feature. `commands/` orchestrates them. See
-  [AGENTS.md](AGENTS.md#layers).
+  [AGENTS.md](packages/vgv_ai_cli/AGENTS.md#layers).
 - **Dart 3.13 syntax.** Unnamed constructors use the `new` keyword —
   `new({required this._logger})`. Empty class bodies end in a semicolon.
 - **Linting** is `very_good_analysis` with `public_member_api_docs` off. Public
