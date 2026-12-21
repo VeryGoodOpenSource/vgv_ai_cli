@@ -19,6 +19,13 @@ Good code has...
 
 The repo is a **pub workspace** monorepo: the root `pubspec.yaml` declares `workspace: [packages/vgv_ai_plugins, packages/vgv_ai_cli]`, each package uses `resolution: workspace`, and there is one shared `pubspec.lock` at the root. `vgv_ai_plugins` resolves the pinned VGV Claude Code plugins and parses them into a harness-neutral asset model; `vgv_ai_cli` depends on it.
 
+## Packages
+
+Packages with their own rules have an `AGENTS.md`; read it before changing the package:
+
+- [packages/vgv_ai_cli](packages/vgv_ai_cli/AGENTS.md)
+- [packages/vgv_ai_plugins](packages/vgv_ai_plugins/AGENTS.md)
+
 ## Prerequisites
 
 | Requirement | Why | Symptom when wrong |
@@ -36,7 +43,7 @@ Upgrading `very_good_cli` does not reach the MCP server until the agent session 
 
 ## Common Commands
 
-Run these from `packages/vgv_ai_cli` unless noted.
+Run these from the package you change, `packages/vgv_ai_cli` or `packages/vgv_ai_plugins`, unless noted. A package's `AGENTS.md` lists any commands of its own.
 
 ```bash
 # Install dependencies (from the repo root or the package)
@@ -49,80 +56,26 @@ dart format --set-exit-if-changed .
 dart analyze --fatal-infos --fatal-warnings lib test
 
 # Run a single test file
-dart run test test/src/commands/update_command_test.dart
-
-# Run tests by name (--plain-name matches substrings, so this runs both
-# 'handles pub update errors' and 'handles pub update process errors')
-dart run test --plain-name 'handles pub update'
-
-# Run the CLI from source
-dart run bin/vgv_ai.dart --help
+dart run test <path>_test.dart
 ```
 
-**Full test run with coverage** is the one exception. With the VGV AI Flutter Plugin active, a hook denies `dart test`, `flutter test`, `very_good test`, `dart create`, `flutter create`, `very_good create`, and `very_good packages` when they are the first two tokens of a Bash command (note `very_good packages get` is blocked while `dart pub get` is not), so run it through the `very_good_cli` MCP `test` tool instead. That tool takes no file path and no name filter, which is why the single-test commands above use `dart run test` — a form the hook does not catch,. The CI step, from the reusable `dart_package.yml` workflow, is equivalent to:
+**Full test run with coverage** is the one exception. With the VGV AI Flutter Plugin active, a hook denies `dart test`, `flutter test`, `very_good test`, `dart create`, `flutter create`, `very_good create`, and `very_good packages` when they are the first two tokens of a Bash command (note `very_good packages get` is blocked while `dart pub get` is not), so run it through the `very_good_cli` MCP `test` tool instead. That tool takes no file path and no name filter, which is why single test files run with `dart run test` — a form the hook does not catch,. The CI step, from the reusable `dart_package.yml` workflow, is equivalent to:
 
 ```bash
 very_good dart test -j 4 --coverage --min-coverage 100 --optimization
 ```
 
-## Architecture
+## Releases
 
-### Command Runner Pattern
+Never bump a version by hand: release-please owns versions.
 
-Entry point: `bin/vgv_ai.dart` → `VgvAiCliCommandRunner` (`lib/src/command_runner.dart`), which extends `CompletionCommandRunner<int>` from `cli_completion`, so shell completion is built in.
-
-All commands are `Command<int>` subclasses in `lib/src/commands/`, exported from `commands.dart`, and return the `int` from a `mason_logger` `ExitCode` (e.g. `ExitCode.success.code`). `main` in `bin/vgv_ai.dart` passes the runner's result to `_flushThenExit`.
-
-The runner owns three cross-cutting behaviors that individual commands do not repeat:
-
-- **Dependency injection.** `Logger` (mason_logger), `PubUpdater` and `Installation` are constructor parameters with real defaults. `Installation.current` reads `Platform.resolvedExecutable`: `dart` means pub, a `Cellar` path means Homebrew, anything else the install script, and only pub lets `update` update in place. Commands receive the `Logger` from the runner rather than creating one. This is what makes the whole CLI testable.
-- **Error handling.** `FormatException` and `UsageException` are caught in `run()` and converted to `ExitCode.usage.code` with usage output. Commands do not handle these themselves.
-- **Update check.** After every command except `update`, `_checkForUpdates()` compares `packageVersion` against pub.dev and prints an upgrade prompt. The `completion` command is fast-tracked and skips this entirely.
-
-### Layers
-
-Under `lib/src/`, each folder is one layer, and the rule for where a type lives is:
-
-- `model/` holds only the types two or more feature layers share: `Harness`, `PlannedChange` with `ChangeMode` and `DocumentFormat`, `InstallManifest` with its entries and the `InstalledPlugin`s, with their `PluginSnapshot`s, it was written from, `Contribution` with the `Drift` and `Subtraction` its methods return, `Scope` with `UserScope` and `ProjectScope`, the one answer to where an install goes and how its files spell a path, `PluginDirectory`, and `DocumentCodec`, the one definition of how documents are decoded and compared. A value a shared type returns lives beside it, even when only one feature reads it. It imports nothing else under `src/`.
-- `document/` edits config text through `TomlText` and `MarkdownText`, and writes files safely through the `File` extensions. It imports `model/`.
-- `detect/`, `resolve/`, `translate/`, `reconcile/` and `manifest/` are the features: finding the installed harnesses, fetching and parsing the pinned plugins, turning the plugins into each harness's files, applying planned changes, and verifying or reversing what the manifest records. Each imports `model/` and `document/`, never another feature.
-- `<feature>/model/` holds every type the feature itself defines, its public results and the values it passes between its own steps alike, one class per file, exported from `<feature>/model/model.dart`. A status enum lives in the file of the result it describes, as `ReverseOutcome` does beside `ReversedEntry` and `ChangeOutcome` beside `AppliedChange`. A service such as `Reconciler` takes the `DocumentCodec` through its constructor, while a value type such as `TomlText` uses the default. The classes that do the work sit at the feature's root.
-- `commands/` orchestrate the features and own persistence and reporting. `install` loads and saves the manifest through `ManifestStore`, while `Reconciler.apply` and `ManifestAuditor.reverse` take the manifest and return it updated.
-- A command big enough to define its own types gets a folder, `commands/<command>/`, with those types in `commands/<command>/model/` under the same rules as `<feature>/model/`. `doctor` is the example: `Finding`, `ReportSection` and `ContentPlan` describe its report and nothing else reads them. Helpers several commands share, such as `HarnessSelection` and `userHome`, sit at the root of `commands/`.
-
-Each layer has a barrel, such as `model/model.dart`, `document/document.dart` or `manifest/manifest.dart`. A file imports another layer through its barrel, and imports a file in its own folder directly.
-
-A result with one status enum, such as `EntryHealth` or `ReversedEntry`, is built only through a constructor per verdict, so a field that means something for one verdict cannot be set on another. A shape that would be a record or a `Map` becomes a class or an extension type, and a map appears only at the boundary that needs one, through `toJson` or `toMap`.
-
-### Adding a command
-
-1. Create `lib/src/commands/<name>_command.dart` with a `Command<int>` subclass taking `required this._logger`.
-2. Export it from `lib/src/commands/commands.dart`.
-3. `addCommand(...)` it in the `VgvAiCliCommandRunner` constructor.
-
-### Adding a harness
-
-`translate/` keeps what every harness shares at its root: `Translator`, the `HarnessTranslator` base, the brick helpers (`AgentsBrick`, `AgentsVars`, `renderedChange`) and `HookScripts`. Everything that belongs to one harness sits in `translate/translators/`, and `test/src/translate/` mirrors that layout.
-
-1. Add the value to `Harness` in `lib/src/model/harness.dart`.
-2. Add its boolean var to both `bricks/user_config/brick.yaml` and `bricks/project_config/brick.yaml`, give it its user-level templates in `bricks/user_config/` and any project-level ones in `bricks/project_config/`, and regenerate the bundles with `tool/generate_bundles.sh`.
-3. Create `lib/src/translate/translators/<harness>_translator.dart` with a `HarnessTranslator` subclass, plus a `<harness>_compat.dart` beside it if its hooks need one.
-4. Export them from `translators/translators.dart` and add the translator to `harnessTranslators` in `translators/harness_translators.dart`.
-5. Test them under `test/src/translate/translators/`.
-
-[ADDING_A_HARNESS.md](ADDING_A_HARNESS.md) walks through each step, with the brick layout, the hook machinery, and every existing test a new harness has to be added to.
-
-### Generated version file
-
-`lib/src/version.dart` carries the version release-please writes. **Never edit it by hand**, and never bump a version by hand either.
-
-Each package releases on its own, through its own release PR (`separate-pull-requests`). A grouped PR holding only one package is never tagged by release-please. release-please bumps each package's own `pubspec.yaml`. A pin bump lands in `vgv_ai_plugins`, so it reaches Homebrew and install-script users only once the CLI releases too. Only this file needs the generic updater and carries an `x-release-please-version` marker. Nothing else should ever get that marker, least of all `pubspec.yaml`: release-please's `dart` updater rewrites the whole YAML and strips comments, so a marker there is silently lost.
+Each package releases on its own, through its own release PR (`separate-pull-requests`). A grouped PR holding only one package is never tagged by release-please. release-please bumps each package's own `pubspec.yaml`. A pin bump lands in `vgv_ai_plugins`, so it reaches Homebrew and install-script users only once the CLI releases too. Only the CLI's `lib/src/version.dart` needs the generic updater and carries an `x-release-please-version` marker. Nothing else should ever get that marker, least of all `pubspec.yaml`: release-please's `dart` updater rewrites the whole YAML and strips comments, so a marker there is silently lost.
 
 The CLI depends on `vgv_ai_plugins` with a hosted caret constraint, the way `mason_cli` depends on `mason`, and the workspace resolves it from `packages/vgv_ai_plugins` locally. Before 1.0, `feat:` bumps the minor and so does a breaking change (`bump-minor-pre-major`), which takes the new version out of the caret's range. The workspace then fails to resolve, so the `raise_plugins_constraint` job in `.github/workflows/release_please.yaml` rewrites the constraint to the `vgv_ai_plugins` version in the manifest, on the `vgv_ai_plugins` release branch, after every release-please run, since release-please force-pushes that branch and would drop a hand-made commit. When both release PRs are open, merge the `vgv_ai_plugins` one first. Never raise it by hand.
 
 The CLI is tagged `vX.Y.Z` and `vgv_ai_plugins` as `vgv_ai_plugins-vX.Y.Z`. `pub_publish.yaml` publishes the CLI on the former, and `pub_publish_plugins.yaml` publishes `vgv_ai_plugins` on the latter. Each tag pattern must match the one set for that package on pub.dev.
 
-You should not need to bump the version by hand at all: release-please owns it. It writes the bump into `pubspec.yaml` and, through the CLI's `extra-files` entry, into this file, so `verify-version` passes on the release PR.
+You should not need to bump the version by hand at all: release-please owns it. It writes the bump into `pubspec.yaml` and, through the CLI's `extra-files` entry, into `lib/src/version.dart`, so `verify-version` passes on the release PR.
 
 ## Code Conventions
 
@@ -135,9 +88,6 @@ You should not need to bump the version by hand at all: release-please owns it. 
 
 - **100% test coverage required.** New code needs tests covering success, failure, and usage-error paths.
 - Mocking with `mocktail`.
-- Tests exercise commands **through** `VgvAiCliCommandRunner.run(['update'])` rather than instantiating the `Command` directly, so argument parsing and the runner's error handling are covered too.
-- `test/helpers/command_helper.dart` holds `TestRunner`, the mocked `Logger`, `Progress` and `PubUpdater` every command test shares, already stubbed. Go through its `run`/`build` instead of constructing a `VgvAiCliCommandRunner` in the test, and re-stub a mock only where a test needs a different answer.
-- Assertions verify logger calls (`verify(() => logger.info(...)).called(1)`) alongside the exit code.
 
 ## Agent tooling
 
@@ -166,5 +116,5 @@ Most workflows under `.github/workflows/` are path-filtered, and every reusable 
 - PR titles must be [conventional commits](https://www.conventionalcommits.org). The `semantic-pull-request` job in `ci.yaml` checks this on every PR.
 - Markdown is spell-checked with cspell against the VGV dictionaries; add project-specific words to `words` in `.github/cspell.json`. The `spell-check` job in `ci.yaml` includes `**/*.md` and `.*/**/*.md`, excludes `bricks/**/__brick__/**`, and runs with `modified_files_only: false`, so it lints **every** markdown file whenever it runs.
 - `verify-bundle` regenerates `packages/vgv_ai_cli/lib/src/templates` with `tool/generate_bundles.sh` (mason_cli `0.1.3`) and fails if the committed bundle differs. Run the script whenever `bricks/user_config` or `bricks/project_config` changes.
-- The pinned plugins in `vgvPlugins` (`packages/vgv_ai_plugins/lib/src/plugin_ref.dart`) are bumped by `.github/workflows/bot_bump_plugin_pins.yaml`. Every Monday it runs `packages/vgv_ai_plugins/tool/bump_plugin_pins.dart`, which moves each pin to its plugin's latest GitHub release, and opens or updates one PR on `vgvbot/bump_plugin_pins`. The tool rewrites the `version` and `gitRef` lines of each `PluginRef(...)` block in place, so keep that shape when editing the file by hand.
-- The bot PR is opened with the default `GITHUB_TOKEN`, so CI does not start on it by itself. Push a commit to it, or close and reopen it, before merging. Its `verify-pins` job runs `test/pinned_plugins_test.dart` (tagged `pinned-plugins`, skipped by default), which clones the real pinned plugins and translates them for every harness. Run it locally with `dart run test --run-skipped -t pinned-plugins`.
+- The pinned plugins in `vgvPlugins` (`packages/vgv_ai_plugins/lib/src/plugin_ref.dart`) are bumped by `.github/workflows/bot_bump_plugin_pins.yaml`. Every Monday it runs `packages/vgv_ai_plugins/tool/bump_plugin_pins.dart`, which moves each pin to its plugin's latest GitHub release, and opens or updates one PR on `vgvbot/bump_plugin_pins`. Keep the `PluginRef(...)` shape the tool rewrites; see [packages/vgv_ai_plugins/AGENTS.md](packages/vgv_ai_plugins/AGENTS.md).
+- The bot PR is opened with the default `GITHUB_TOKEN`, so CI does not start on it by itself. Push a commit to it, or close and reopen it, before merging. Its `verify-pins` job runs `packages/vgv_ai_cli/test/pinned_plugins_test.dart` (tagged `pinned-plugins`, skipped by default), which clones the real pinned plugins and translates them for every harness. Run it locally from `packages/vgv_ai_cli` with `dart run test --run-skipped -t pinned-plugins`.
