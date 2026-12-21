@@ -1,5 +1,3 @@
-import 'dart:io' show stdin;
-
 import 'package:args/command_runner.dart';
 import 'package:collection/collection.dart';
 import 'package:file/file.dart';
@@ -9,6 +7,7 @@ import 'package:vgv_ai_cli/src/commands/empty_directories.dart';
 import 'package:vgv_ai_cli/src/commands/harness_selection.dart';
 import 'package:vgv_ai_cli/src/commands/project_selection.dart';
 import 'package:vgv_ai_cli/src/commands/reporting_manifest_store.dart';
+import 'package:vgv_ai_cli/src/commands/terminal.dart';
 import 'package:vgv_ai_cli/src/commands/user_home.dart';
 import 'package:vgv_ai_cli/src/detect/detect.dart';
 import 'package:vgv_ai_cli/src/manifest/manifest.dart';
@@ -99,7 +98,7 @@ class InstallCommand({
   static const String refreshFlag = 'refresh';
 
   /// Whether stdin is a terminal, so install can ask which plugins to install.
-  final bool _hasTerminal = hasTerminal ?? stdin.hasTerminal;
+  final bool _hasTerminal = hasTerminal ?? stdinIsTerminal();
 
   /// The directory a relative `--project` directory is resolved against.
   final Directory _workingDirectory =
