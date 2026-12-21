@@ -1,5 +1,33 @@
 # Changelog
 
+## [0.4.0](https://github.com/VeryGoodOpenSource/vgv_ai_cli/compare/vgv_ai_plugins-v0.3.0...vgv_ai_plugins-v0.4.0) (2026-12-21)
+
+
+### Features
+
+* install into a project with --project ([#155](https://github.com/VeryGoodOpenSource/vgv_ai_cli/issues/155)) ([48310b9](https://github.com/VeryGoodOpenSource/vgv_ai_cli/commit/48310b9a3e6a8f48b9d12e076361cf7f64e91236))
+
+
+### Bug Fixes
+
+* resolve ${CLAUDE_PLUGIN_ROOT} in MCP server commands ([#185](https://github.com/VeryGoodOpenSource/vgv_ai_cli/issues/185)) ([42b33cc](https://github.com/VeryGoodOpenSource/vgv_ai_cli/commit/42b33ccbbdf5d9567f1de91bb6206162c287f1d9))
+
+
+### Refactors
+
+* **vgv_ai_plugins:** pass a _RootReference through the Claude plugin parser ([#188](https://github.com/VeryGoodOpenSource/vgv_ai_cli/issues/188)) ([c147192](https://github.com/VeryGoodOpenSource/vgv_ai_cli/commit/c147192b5bbcc0155a551a05d438502b5c5e7f62))
+
+
+### Miscellaneous Chores
+
+* bump pinned plugins ([#183](https://github.com/VeryGoodOpenSource/vgv_ai_cli/issues/183)) ([c2122a3](https://github.com/VeryGoodOpenSource/vgv_ai_cli/commit/c2122a3386ce0ea5b3a70f143a09e7f40142aa7b))
+* upgrade very_good_analysis to 11.1.0 ([#170](https://github.com/VeryGoodOpenSource/vgv_ai_cli/issues/170)) ([b7ee056](https://github.com/VeryGoodOpenSource/vgv_ai_cli/commit/b7ee056285eed939f3e8c7841964582d7d29b509))
+
+
+### Docs
+
+* split AGENTS.md by package ([#186](https://github.com/VeryGoodOpenSource/vgv_ai_cli/issues/186)) ([8ade3c2](https://github.com/VeryGoodOpenSource/vgv_ai_cli/commit/8ade3c29b9b427f08431c10aacf6f075fada28ff))
+
 ## [0.3.0](https://github.com/VeryGoodOpenSource/vgv_ai_cli/compare/vgv_ai_plugins-v0.2.0...vgv_ai_plugins-v0.3.0) (2026-11-26)
 
 
