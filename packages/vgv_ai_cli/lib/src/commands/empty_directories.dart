@@ -5,32 +5,36 @@ import 'package:vgv_ai_cli/src/manifest/manifest.dart';
 import 'package:vgv_ai_cli/src/model/model.dart';
 
 /// Deletes the directories each removed entry of [entries] left empty, up
-/// to the skills root for the shared skills and the harness's config
-/// directory for the rest, which are never deleted.
-///
-/// The files are already gone by now, so a directory that cannot be
-/// deleted is only warned about through [logger].
+/// to the [Scope.cleanupRoot] of its owner in [scope], which is never
+/// deleted.
 void deleteEmptyDirectories(
   List<ReversedEntry> entries,
-  Directory home,
+  Scope scope,
   Logger logger,
 ) {
-  final fileSystem = home.fileSystem;
   for (final ReversedEntry(:entry, :outcome) in entries) {
     if (outcome != ReverseOutcome.removed) continue;
 
-    try {
-      fileSystem
-          .file(entry.path)
-          .parent
-          .deleteEmptyUpTo(
-            entry.owner?.configDirectory(home) ?? UserScope(home).skillsRoot,
-          );
-    } on FileSystemException catch (error) {
-      logger.warn(
-        'Could not delete the empty directories above ${entry.path}: '
-        '${error.description}',
-      );
-    }
+    deleteEmptyAbove(
+      scope.root.fileSystem.file(entry.path),
+      scope.cleanupRoot(entry.owner),
+      logger,
+    );
+  }
+}
+
+/// Deletes the directories above [file] that are empty, up to [boundary],
+/// which is never deleted.
+///
+/// The file is already gone by now, so a directory that cannot be deleted
+/// is only warned about through [logger].
+void deleteEmptyAbove(File file, Directory boundary, Logger logger) {
+  try {
+    file.parent.deleteEmptyUpTo(boundary);
+  } on FileSystemException catch (error) {
+    logger.warn(
+      'Could not delete the empty directories above ${file.path}: '
+      '${error.description}',
+    );
   }
 }
