@@ -191,6 +191,9 @@ directory, apart from the plugins `install` clones into `~/.vgv_ai/plugins`.
   A rerun that covers every harness and plugin it records also removes what
   it no longer writes, such as the copy of a plugin from its previous tag. A
   file you changed is kept and becomes yours.
+- **Doctor:** `doctor --project [dir]` checks the repository against that
+  manifest and exits non-zero on drift, so CI can gate on it. See
+  [doctor](#doctor).
 - **Uninstall:** `uninstall --project [dir]` takes back what that manifest
   records, plugin copies included. See [uninstall](#uninstall).
 - **CI:** outside a terminal it never prompts, installs every pinned plugin,
@@ -201,8 +204,6 @@ Not installed yet, each tracked as part of
 
 - Hooks and MCP servers
   ([#140](https://github.com/VeryGoodOpenSource/vgv_ai_cli/issues/140)).
-- `doctor --project`
-  ([#138](https://github.com/VeryGoodOpenSource/vgv_ai_cli/issues/138)).
 - Failing on anything it can't translate
   ([#141](https://github.com/VeryGoodOpenSource/vgv_ai_cli/issues/141)).
 
@@ -238,6 +239,34 @@ harness it names.
 
 To check whether files are current, `doctor` resolves the plugins the same way
 `install` does, so it may clone them into `~/.vgv_ai/plugins`.
+
+#### In a project
+
+`doctor --project [dir]` checks a repository that
+[`install --project`](#into-a-project) set up, against its
+`.vgv_ai/manifest.json`. `dir` defaults to the working directory.
+
+```sh
+# Check the repository you're in, such as in CI
+vgv_ai doctor --project
+
+# Check some harnesses of another repository
+vgv_ai doctor --project ../my_app --only codex
+```
+
+It reports every file `install --project` wrote that is missing, was changed,
+or differs from what this version installs, the plugin copies under
+`.vgv_ai/plugins` included. For each plugin, it also checks that the tag the
+manifest records is the pinned one, and that its content hash matches the
+copy that tag resolves to now, which catches a moved tag. Since whoever clones
+the repository may use any harness, it doesn't check which harnesses are
+installed on your machine.
+
+It exits non-zero when anything has drifted, when the plugins can't be
+resolved to check against, or when the manifest records nothing, so a CI step
+running it fails until someone runs the fix it prints, such as
+`vgv_ai install --only codex --force --project '/path/to/my_app'`, and commits
+the result.
 
 ### uninstall
 

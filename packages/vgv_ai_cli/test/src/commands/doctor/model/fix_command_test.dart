@@ -32,7 +32,28 @@ void main() {
       );
     });
 
+    test('ends with the project, quoted, after every option', () {
+      expect(
+        const FixCommand(
+          harnesses: {Harness.codex},
+          force: true,
+          project: "/work/it's my app",
+        ).toString(),
+        r"vgv_ai install --only codex --force --project '/work/it'\''s my app'",
+      );
+    });
+
     group('combine', () {
+      test('keeps the project', () {
+        expect(
+          FixCommand.combine(const [
+            FixCommand(harnesses: {Harness.codex}, project: '/work/app'),
+            FixCommand(harnesses: {Harness.pi}, project: '/work/app'),
+          ]).toString(),
+          "vgv_ai install --only codex --only pi --project '/work/app'",
+        );
+      });
+
       test('installs every harness any fix names', () {
         expect(
           FixCommand.combine(const [
