@@ -39,6 +39,9 @@ class _FakeResolver extends Fake implements PluginResolver {
   /// The sink the command passed for `--verbose` output.
   LogDetail? log;
 
+  /// How the command asked for the plugins' files to be spelled.
+  String? Function(PluginRef plugin)? pluginRoot;
+
   @override
   Future<AssetResolution> resolve(
     Directory home, {
@@ -49,6 +52,7 @@ class _FakeResolver extends Fake implements PluginResolver {
     calls++;
     resolved.add(only);
     this.log = log;
+    this.pluginRoot = pluginRoot;
     return resolution;
   }
 }
@@ -59,6 +63,10 @@ class _FakeTranslator extends Fake implements Translator {
 
   Set<Harness>? selected;
 
+  Scope? scope;
+
+  List<PluginDirectory>? plugins;
+
   @override
   Future<TranslationPlan> translate({
     required PluginAssets assets,
@@ -67,6 +75,8 @@ class _FakeTranslator extends Fake implements Translator {
     List<PluginDirectory> plugins = const [],
   }) async {
     this.selected = selected;
+    this.scope = scope;
+    this.plugins = plugins;
     return TranslationPlan(shared: TranslationResult(changes: changes));
   }
 }
@@ -1056,6 +1066,306 @@ void main() {
 
         expect(exitCode, ExitCode.software.code);
         verifyNoCombined();
+      });
+    });
+
+    group('--project', () {
+      late Directory project;
+      late ManifestStore projectStore;
+
+      setUp(() {
+        project = fs.directory('/work/app')..createSync(recursive: true);
+        projectStore = ManifestStore(project);
+        resolver.resolution = ResolvedAssets(
+          assets: const PluginAssets(
+            skills: [],
+            agents: [],
+            mcpServers: [],
+            plugins: vgvPlugins,
+          ),
+          directories: [
+            for (final plugin in vgvPlugins)
+              PluginDirectory(
+                plugin: plugin,
+                directory: fs.directory('/cache/${plugin.name}'),
+                sha256: 'hash-${plugin.name}',
+              ),
+          ],
+        );
+      });
+
+      Future<int> runInProject(
+        List<String> args, {
+        Directory? workingDirectory,
+      }) => runThroughRunner(
+        DoctorCommand(
+          logger: logger,
+          home: home,
+          detector: detector,
+          resolver: resolver,
+          translator: translator,
+          workingDirectory: workingDirectory ?? project,
+        ),
+        args,
+      );
+
+      File projectFile(String relative) =>
+          fs.file(fs.path.join(project.path, relative));
+
+      PlannedChange projectOwned(String relative, {Harness? harness}) =>
+          PlannedChange.text(
+            file: projectFile(relative),
+            contents: 'vgv',
+            harness: harness,
+          );
+
+      /// What `install --project` records for [plugin]: its pinned tag and
+      /// the hash the resolver answers with.
+      PluginSnapshot pinnedSnapshot(PluginRef plugin) =>
+          PluginSnapshot(tag: plugin.gitRef, sha256: 'hash-${plugin.name}');
+
+      /// Installs [changes] into the project, recording every pinned plugin
+      /// for each harness it writes for, from [snapshot] or the pinned one,
+      /// and plans them again, so they are current.
+      void installInProject(
+        List<PlannedChange> changes, {
+        PluginSnapshot? Function(PluginRef plugin)? snapshot,
+        String Function(PluginRef plugin)? version,
+      }) {
+        final manifest = const Reconciler()
+            .apply(changes, manifest: projectStore.load()!)
+            .manifest;
+        projectStore.save(
+          manifest.withPlugins({
+            for (final change in changes)
+              if (change.harness case final harness?)
+                for (final plugin in vgvPlugins)
+                  InstalledPlugin(
+                    harness: harness,
+                    name: plugin.name,
+                    version: version?.call(plugin) ?? plugin.version,
+                    snapshot: snapshot == null
+                        ? pinnedSnapshot(plugin)
+                        : snapshot(plugin),
+                  ),
+          }),
+        );
+        translator.changes.addAll(changes);
+      }
+
+      const codexAgent = '.codex/agents/a.toml';
+      const sharedSkill = '.agents/skills/a/SKILL.md';
+
+      void installCodex({
+        PluginSnapshot? Function(PluginRef plugin)? snapshot,
+        String Function(PluginRef plugin)? version,
+      }) => installInProject(
+        [
+          projectOwned(sharedSkill),
+          projectOwned(codexAgent, harness: Harness.codex),
+        ],
+        snapshot: snapshot,
+        version: version,
+      );
+
+      test('reports an intact project install and exits 0', () async {
+        installCodex();
+
+        final exitCode = await runInProject(['--project']);
+
+        expect(exitCode, ExitCode.success.code);
+        verifyInfo('✓ Shared');
+        verifyInfo('✓ Codex');
+        for (final plugin in vgvPlugins) {
+          verifyInfo('    ${plugin.name} ${plugin.version}');
+        }
+        verifyNever(
+          () => logger.info(any(that: startsWith('Run vgv_ai install'))),
+        );
+      });
+
+      test('plans a project install from the project manifest', () async {
+        installCodex();
+
+        await runInProject(['--project']);
+
+        expect(translator.scope, isA<ProjectScope>());
+        expect(translator.scope?.root.path, project.path);
+        expect(translator.selected, {Harness.codex});
+        expect(translator.plugins, hasLength(vgvPlugins.length));
+        expect(
+          resolver.pluginRoot?.call(vgvPlugins.first),
+          '.vgv_ai/plugins/${vgvPlugins.first.name}@'
+          '${vgvPlugins.first.gitRef}',
+        );
+      });
+
+      test('does not probe the harnesses on this machine', () async {
+        installCodex();
+
+        await runInProject(['--project']);
+
+        verifyNever(() => detector.detect(any()));
+        verifyNever(
+          () => logger.info(any(that: contains('not installed on this'))),
+        );
+        verifyNever(
+          () => logger.info(any(that: contains("hasn't configured it"))),
+        );
+      });
+
+      test('a changed file exits 70 with a forced project fix', () async {
+        installCodex();
+        projectFile(codexAgent).writeAsStringSync('edited');
+
+        final exitCode = await runInProject(['--project']);
+
+        expect(exitCode, ExitCode.software.code);
+        verifyInfo('✗ Codex');
+        verifyInfo('    changed $codexAgent');
+        final fix = lightCyan.wrap(
+          "vgv_ai install --only codex --force --project '/work/app'",
+        );
+        verifyInfo('    Run $fix');
+        verifyInfo('Run $fix to fix everything install can.');
+      });
+
+      test('a missing file exits 70, named relative to the project', () async {
+        installCodex();
+        projectFile(sharedSkill).deleteSync();
+
+        final exitCode = await runInProject(['--project']);
+
+        expect(exitCode, ExitCode.software.code);
+        verifyInfo('✗ Shared');
+        verifyInfo('    missing $sharedSkill');
+      });
+
+      test('a plugin installed from another tag exits 70', () async {
+        final plugin = vgvPlugins.first;
+        installCodex(
+          snapshot: (installed) => installed == plugin
+              ? PluginSnapshot(tag: 'v0.0.1', sha256: 'hash-${plugin.name}')
+              : pinnedSnapshot(installed),
+        );
+
+        final exitCode = await runInProject(['--project']);
+
+        expect(exitCode, ExitCode.software.code);
+        verifyInfo('✗ Codex');
+        verifyInfo(
+          '    ${plugin.name} installed from tag v0.0.1, ${plugin.gitRef} '
+          'pinned',
+        );
+      });
+
+      test('a plugin whose content hash changed exits 70', () async {
+        final plugin = vgvPlugins.first;
+        installCodex(
+          snapshot: (installed) => installed == plugin
+              ? PluginSnapshot(tag: plugin.gitRef, sha256: 'other')
+              : pinnedSnapshot(installed),
+        );
+
+        final exitCode = await runInProject(['--project']);
+
+        expect(exitCode, ExitCode.software.code);
+        verifyInfo(
+          '    ${plugin.name} changed since install: its files no longer '
+          'hash to what ${plugin.gitRef} resolves to',
+        );
+      });
+
+      test('an older plugin version is reported once', () async {
+        final plugin = vgvPlugins.first;
+        installCodex(
+          version: (installed) =>
+              installed == plugin ? '0.0.1' : installed.version,
+          snapshot: (installed) => installed == plugin
+              ? const PluginSnapshot(tag: 'v0.0.1', sha256: 'old')
+              : pinnedSnapshot(installed),
+        );
+
+        final exitCode = await runInProject(['--project']);
+
+        expect(exitCode, ExitCode.software.code);
+        verifyInfo(
+          '    ${plugin.name} 0.0.1 installed, ${plugin.version} pinned',
+        );
+        verifyNever(
+          () => logger.info(any(that: contains('installed from tag'))),
+        );
+      });
+
+      test('a plugin with no snapshot recorded is only noted', () async {
+        installCodex(snapshot: (_) => null);
+
+        final exitCode = await runInProject(['--project']);
+
+        expect(exitCode, ExitCode.success.code);
+        verifyInfo('! Codex');
+        for (final plugin in vgvPlugins) {
+          verifyInfo(
+            '    ${plugin.name} has no tag or content hash recorded, so its '
+            'copy was not checked',
+          );
+        }
+      });
+
+      test('a project with nothing installed exits 70', () async {
+        final exitCode = await runInProject(['--project']);
+
+        expect(exitCode, ExitCode.software.code);
+        verify(
+          () => logger.err(
+            "VGV AI CLI hasn't installed anything in ${project.path}: "
+            '${projectStore.file.path} records nothing. Run '
+            "${lightCyan.wrap("vgv_ai install --project '/work/app'")} to set "
+            'it up.',
+          ),
+        ).called(1);
+        expect(resolver.calls, 0);
+      });
+
+      test('nothing selected that the project configures exits 0', () async {
+        installCodex();
+
+        final exitCode = await runInProject(['--project', '--only', 'gemini']);
+
+        expect(exitCode, ExitCode.success.code);
+        verifyInfo(
+          'Nothing to check: no selected harness is configured by VGV AI '
+          'CLI in this project.',
+        );
+      });
+
+      test('takes the project from the directory given', () async {
+        installCodex();
+        projectFile(codexAgent).deleteSync();
+
+        final exitCode = await runInProject([
+          '--project',
+          'app',
+        ], workingDirectory: fs.directory('/work'));
+
+        expect(exitCode, ExitCode.software.code);
+        verifyInfo('    missing $codexAgent');
+      });
+
+      test('a directory without --project is a usage error', () async {
+        final exitCode = await runInProject(['app']);
+
+        expect(exitCode, ExitCode.usage.code);
+      });
+
+      test('leaves every file as it is', () async {
+        installCodex();
+        projectFile(codexAgent).writeAsStringSync('edited');
+        final before = snapshot();
+
+        await runInProject(['--project']);
+
+        expect(snapshot(), before);
       });
     });
 

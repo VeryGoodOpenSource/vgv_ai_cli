@@ -9,22 +9,31 @@ import 'package:vgv_ai_cli/src/reconcile/reconcile.dart';
 class ContentPlan {
   /// {@macro content_plan}
   ///
-  /// [applied] is what a dry run of `install` would do.
-  new(Iterable<AppliedChange> applied)
-    : _byPath = {for (final change in applied) change.change.file.path: change},
-      skipped = null;
+  /// [applied] is what a dry run of `install` would do, and [plugins] where
+  /// it resolved the plugins it would install from.
+  new(
+    Iterable<AppliedChange> applied, {
+    Iterable<PluginDirectory> plugins = const [],
+  }) : _byPath = {
+         for (final change in applied) change.change.file.path: change,
+       },
+       _hashes = {
+         for (final directory in plugins)
+           directory.plugin.name: directory.sha256,
+       },
+       skipped = null;
 
   /// {@macro content_plan}
   ///
   /// There is no plan, because no configured harness was checked, so
   /// nothing is stale or orphaned.
-  new none() : _byPath = null, skipped = null;
+  new none() : _byPath = null, _hashes = const {}, skipped = null;
 
   /// {@macro content_plan}
   ///
   /// There is no plan, because the plugins could not be resolved or parsed,
   /// so nothing is known to be stale or orphaned, and [skipped] says why.
-  new unchecked(Finding this.skipped) : _byPath = null;
+  new unchecked(Finding this.skipped) : _byPath = null, _hashes = const {};
 
   /// The outcomes that would write a file.
   static const Set<ChangeOutcome> _writes = {
@@ -35,9 +44,15 @@ class ContentPlan {
 
   final Map<String, AppliedChange>? _byPath;
 
+  final Map<String, String> _hashes;
+
   /// Why content was not checked, or null when it was or did not need to
   /// be.
   final Finding? skipped;
+
+  /// The content hash of the plugin named [plugin] as the dry run resolved
+  /// it, or null when it did not resolve it.
+  String? sha256Of(String plugin) => _hashes[plugin];
 
   /// Whether this version no longer installs [entry].
   bool orphans(ManifestEntry entry) =>

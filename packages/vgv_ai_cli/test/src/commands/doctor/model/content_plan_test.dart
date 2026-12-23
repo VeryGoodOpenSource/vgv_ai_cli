@@ -3,6 +3,7 @@ import 'package:test/test.dart';
 import 'package:vgv_ai_cli/src/commands/doctor/model/model.dart';
 import 'package:vgv_ai_cli/src/model/model.dart';
 import 'package:vgv_ai_cli/src/reconcile/reconcile.dart';
+import 'package:vgv_ai_plugins/vgv_ai_plugins.dart';
 
 void main() {
   group(ContentPlan, () {
@@ -95,6 +96,28 @@ void main() {
 
     test('from a dry run, has nothing skipped', () {
       expect(ContentPlan(const []).skipped, isNull);
+    });
+
+    test('knows the hash of each plugin the dry run resolved', () {
+      final plan = ContentPlan(
+        const [],
+        plugins: [
+          PluginDirectory(
+            plugin: vgvPlugins.first,
+            directory: fs.directory('/plugin'),
+            sha256: 'abc',
+          ),
+        ],
+      );
+
+      expect(plan.sha256Of(vgvPlugins.first.name), 'abc');
+      expect(plan.sha256Of('unknown'), isNull);
+      expect(ContentPlan.none().sha256Of(vgvPlugins.first.name), isNull);
+      expect(
+        ContentPlan.unchecked(const Finding.manual('a', step: 'b'))
+            .sha256Of(vgvPlugins.first.name),
+        isNull,
+      );
     });
   });
 }

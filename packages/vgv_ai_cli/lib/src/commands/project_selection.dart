@@ -14,6 +14,12 @@ mixin ProjectSelection on Command<int> {
   /// The flag that works on a project instead of the user's home.
   static const String projectFlag = 'project';
 
+  /// `--project` with [directory] as one single-quoted shell word, so a
+  /// suggested command naming a path with spaces still copies as one
+  /// argument.
+  static String argument(String directory) =>
+      "--$projectFlag '${directory.replaceAll("'", r"'\''")}'";
+
   /// Adds the flag, with [help] saying what it does.
   void addProjectOption(String help) {
     argParser.addFlag(projectFlag, help: help, negatable: false);

@@ -208,13 +208,8 @@ class UninstallCommand({
   static String _uninstallAll(Scope scope) => switch (scope) {
     UserScope() => 'vgv_ai uninstall',
     ProjectScope(:final root) =>
-      'vgv_ai uninstall --${ProjectSelection.projectFlag} '
-          '${_quoted(root.path)}',
+      'vgv_ai uninstall ${ProjectSelection.argument(root.path)}',
   };
-
-  /// [value] as one single-quoted shell word, so a path with spaces still
-  /// copies as one argument.
-  static String _quoted(String value) => "'${value.replaceAll("'", r"'\''")}'";
 
   /// Says what every harness in [scope] shares is removed, or, for a
   /// [dryRun], would be, and why.

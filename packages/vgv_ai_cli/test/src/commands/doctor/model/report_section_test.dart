@@ -67,6 +67,18 @@ void main() {
       );
     });
 
+    test('installs into its project', () {
+      expect(
+        const ReportSection(
+          title: 'Codex',
+          installs: {Harness.codex},
+          findings: [Finding.missing('a')],
+          project: '/work/app',
+        ).fix.toString(),
+        "vgv_ai install --only codex --project '/work/app'",
+      );
+    });
+
     test('forces the fix when anything drifted', () {
       expect(
         section(const [Finding.missing('a'), Finding.drifted('b')]).fix
